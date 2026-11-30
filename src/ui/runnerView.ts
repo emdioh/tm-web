@@ -1,0 +1,448 @@
+import { formatDurationMs } from '../core/formatters';
+import type { FlattenedStep } from '../core/types';
+import type { RunnerSnapshot } from '../core/timerEngine';
+
+export interface RunnerViewCallbacks {
+  onTogglePlayPause?: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
+  onAddTime?: (deltaMs: number) => void;
+  onRestart?: () => void;
+  onToggleMute?: () => void;
+  onExit?: () => void;
+  onCastCurrent?: () => void;
+}
+
+export interface RunnerViewOptions {
+  /** True when running inside Chromecast Custom Receiver or DashCast TV display (hides interactive controls) */
+  tvDisplayOnly: boolean;
+  showCastButton?: boolean;
+  muted?: boolean;
+  callbacks?: RunnerViewCallbacks;
+}
+
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function renderBadgesHtml(step: FlattenedStep): string {
+  const badges: string[] = [];
+  const { metrics } = step;
+
+  if (metrics.isWarmUpOrCoolDown) {
+    badges.push(`<span class="metric-badge metric-warmup">Warm-up / Cool-down</span>`);
+  }
+
+  if (metrics.intensityPercent !== null) {
+    const pct = metrics.intensityPercent;
+    const cls =
+      pct < 85
+        ? 'metric-intensity-easy'
+        : pct < 100
+          ? 'metric-intensity-mod'
+          : pct <= 110
+            ? 'metric-intensity-hard'
+            : 'metric-intensity-max';
+    badges.push(`<span class="metric-badge ${cls}">${pct}%</span>`);
+  }
+
+  if (metrics.cadenceRpm !== null) {
+    badges.push(
+      `<span class="metric-badge metric-cadence">${metrics.cadenceRpm} RPM</span>`,
+    );
+  }
+
+  if (metrics.isStanding === true) {
+    badges.push(`<span class="metric-badge metric-standing">STANDING</span>`);
+  } else if (metrics.isStanding === false) {
+    badges.push(`<span class="metric-badge metric-seated">Seated</span>`);
+  }
+
+  if (metrics.gearDelta !== 0) {
+    const sign = metrics.gearDelta > 0 ? '+' : '';
+    const unit = Math.abs(metrics.gearDelta) === 1 ? 'Gear' : 'Gears';
+    badges.push(
+      `<span class="metric-badge metric-gear">${sign}${metrics.gearDelta} ${unit}</span>`,
+    );
+  }
+
+  return badges.join('');
+}
+
+function renderLoopLineHtml(step: FlattenedStep): string {
+  const segments: string[] = [];
+
+  if (step.timerTotalLoops > 1) {
+    segments.push(
+      `<span class="loop-pill">Loop ${step.timerLoop} / ${step.timerTotalLoops}</span>`,
+    );
+  }
+
+  const frames = step.groupFrames ?? [];
+  if (frames.length > 0) {
+    for (const f of frames) {
+      const namePart = f.name ? `<span>${escapeHtml(f.name)}</span>` : '';
+      const countPart =
+        f.totalLoops > 1
+          ? `<span class="loop-pill">Round ${f.loop} / ${f.totalLoops}</span>`
+          : '';
+      if (namePart && countPart) {
+        segments.push(`${namePart} ${countPart}`);
+      } else if (namePart) {
+        segments.push(namePart);
+      } else if (countPart) {
+        segments.push(countPart);
+      }
+    }
+  } else if (step.groupName || step.groupTotalLoops > 1) {
+    // Fallback for snapshots from older payloads without groupFrames
+    const namePart = step.groupName ? `<span>${escapeHtml(step.groupName)}</span>` : '';
+    const countPart =
+      step.groupTotalLoops > 1
+        ? `<span class="loop-pill">Round ${step.groupLoop} / ${step.groupTotalLoops}</span>`
+        : '';
+    segments.push([namePart, countPart].filter(Boolean).join(' '));
+  }
+
+  return segments.join(`<span class="loop-sep">›</span>`);
+}
+
+function renderUpNextHtml(next: FlattenedStep): string {
+  const chips: string[] = [];
+
+  if (next.timerTotalLoops > 1) {
+    chips.push(
+      `<span class="up-next-badge loop">Loop ${next.timerLoop}/${next.timerTotalLoops}</span>`,
+    );
+  }
+  const frames = next.groupFrames ?? [];
+  const lastFrame = frames.length > 0 ? frames[frames.length - 1] : null;
+  if (lastFrame && (lastFrame.name || lastFrame.totalLoops > 1)) {
+    const label = [
+      lastFrame.name ? escapeHtml(lastFrame.name) : '',
+      lastFrame.totalLoops > 1 ? `${lastFrame.loop}/${lastFrame.totalLoops}` : '',
+    ]
+      .filter(Boolean)
+      .join(' • ');
+    chips.push(`<span class="up-next-badge loop">${label}</span>`);
+  } else if (next.groupTotalLoops > 1) {
+    const label = [
+      next.groupName ? escapeHtml(next.groupName) : 'Round',
+      `${next.groupLoop}/${next.groupTotalLoops}`,
+    ].join(' ');
+    chips.push(`<span class="up-next-badge loop">${label}</span>`);
+  }
+
+  const { metrics } = next;
+  if (metrics.intensityPercent !== null) {
+    chips.push(`<span class="up-next-badge">${metrics.intensityPercent}%</span>`);
+  }
+  if (metrics.cadenceRpm !== null) {
+    chips.push(`<span class="up-next-badge">${metrics.cadenceRpm} RPM</span>`);
+  }
+  if (metrics.isStanding === true) {
+    chips.push(`<span class="up-next-badge standing">STANDING</span>`);
+  } else if (metrics.isStanding === false) {
+    chips.push(`<span class="up-next-badge">Seated</span>`);
+  }
+  if (metrics.gearDelta !== 0) {
+    const sign = metrics.gearDelta > 0 ? '+' : '';
+    const unit = Math.abs(metrics.gearDelta) === 1 ? 'Gear' : 'Gears';
+    chips.push(`<span class="up-next-badge">${sign}${metrics.gearDelta} ${unit}</span>`);
+  }
+
+  return `
+    <span class="up-next-tag">Up Next</span>
+    <div class="up-next-main">
+      <div class="up-next-label">${escapeHtml(next.label)}</div>
+      ${chips.length > 0 ? `<div class="up-next-sub">${chips.join('')}</div>` : ''}
+    </div>
+    <span class="up-next-dur">${formatDurationMs(next.length)}</span>
+  `;
+}
+
+export class RunnerView {
+  private container: HTMLElement;
+  private options: RunnerViewOptions;
+  private rootEl: HTMLElement;
+  private routineNameEl!: HTMLElement;
+  private totalPillEl!: HTMLElement;
+  private groupLineEl!: HTMLElement;
+  private clockEl!: HTMLElement;
+  private stepLabelEl!: HTMLElement;
+  private badgesEl!: HTMLElement;
+  private statusPillEl!: HTMLElement;
+  private stepProgressEl!: HTMLElement;
+  private totalProgressEl!: HTMLElement;
+  private upNextCardEl!: HTMLElement;
+  private playBtnEl: HTMLButtonElement | null = null;
+  private muteBtnEl: HTMLButtonElement | null = null;
+  private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
+  private wakeLock: { release(): Promise<void> } | null = null;
+
+  constructor(container: HTMLElement, options: RunnerViewOptions) {
+    this.container = container;
+    this.options = options;
+    this.rootEl = document.createElement('div');
+    this.rootEl.className = `runner-screen${options.tvDisplayOnly ? ' receiver-mode' : ''}`;
+    this.buildDom();
+    this.container.replaceChildren(this.rootEl);
+
+    if (!options.tvDisplayOnly) {
+      this.bindKeyboard();
+    }
+    this.requestWakeLock();
+  }
+
+  setMuted(muted: boolean): void {
+    this.options.muted = muted;
+    if (this.muteBtnEl) {
+      this.muteBtnEl.textContent = muted ? '🔇 Muted' : '🔊 Sound';
+    }
+  }
+
+  showIdleMessage(title: string, subtitle: string): void {
+    this.routineNameEl.textContent = 'TM Web';
+    this.totalPillEl.textContent = 'CAST READY';
+    this.groupLineEl.textContent = '';
+    this.clockEl.textContent = '--:--';
+    this.clockEl.className = 'runner-clock';
+    this.stepLabelEl.textContent = title;
+    this.badgesEl.innerHTML = '';
+    this.statusPillEl.textContent = subtitle;
+    this.statusPillEl.style.display = subtitle ? 'inline-block' : 'none';
+    this.stepProgressEl.style.width = '0%';
+    this.totalProgressEl.style.width = '0%';
+    this.upNextCardEl.innerHTML = `<span class="up-next-tag">Ready</span><span class="up-next-label">Pick a routine on your phone and tap Cast</span>`;
+  }
+
+  render(snapshot: RunnerSnapshot): void {
+    this.routineNameEl.textContent = snapshot.routineName || 'Workout';
+    const stepPos =
+      snapshot.totalSteps > 0
+        ? `Step ${Math.min(snapshot.stepIndex + 1, snapshot.totalSteps)}/${snapshot.totalSteps}`
+        : '';
+    this.totalPillEl.textContent = `${stepPos}  •  -${formatDurationMs(snapshot.totalRemainingMs)}`;
+
+    if (snapshot.status === 'finished') {
+      this.groupLineEl.textContent = 'Workout Complete';
+      this.clockEl.textContent = '00:00';
+      this.clockEl.className = 'runner-clock';
+      this.stepLabelEl.textContent = 'Great job!';
+      this.badgesEl.innerHTML = `<span class="metric-badge metric-intensity-easy">Total ${formatDurationMs(snapshot.totalDurationMs)}</span>`;
+      this.statusPillEl.textContent = 'Finished';
+      this.statusPillEl.style.display = 'inline-block';
+      this.stepProgressEl.style.width = '100%';
+      this.totalProgressEl.style.width = '100%';
+      this.upNextCardEl.innerHTML = `<span class="up-next-tag">Done</span><span class="up-next-label">${escapeHtml(snapshot.routineName)} completed</span>`;
+    } else if (snapshot.currentStep) {
+      const step = snapshot.currentStep;
+
+      this.groupLineEl.innerHTML = renderLoopLineHtml(step);
+
+      this.clockEl.textContent = formatDurationMs(snapshot.stepRemainingMs);
+      const secsLeft = Math.ceil(snapshot.stepRemainingMs / 1000);
+      const isUrgent =
+        snapshot.status === 'running' &&
+        snapshot.stepDurationMs > 5000 &&
+        secsLeft <= 3 &&
+        secsLeft > 0;
+      const isWarn =
+        snapshot.status === 'running' &&
+        snapshot.stepDurationMs > 8000 &&
+        secsLeft <= 5 &&
+        secsLeft > 3;
+
+      this.clockEl.className = `runner-clock${
+        isUrgent ? ' countdown-urgent' : isWarn ? ' countdown-warn' : ''
+      }`;
+
+      this.stepLabelEl.textContent = step.label;
+      this.badgesEl.innerHTML = renderBadgesHtml(step);
+
+      if (snapshot.status === 'paused') {
+        this.statusPillEl.textContent = 'Paused';
+        this.statusPillEl.style.display = 'inline-block';
+      } else if (snapshot.status === 'halted') {
+        this.statusPillEl.textContent = 'Waiting — Tap Continue';
+        this.statusPillEl.style.display = 'inline-block';
+      } else {
+        this.statusPillEl.style.display = 'none';
+      }
+
+      this.stepProgressEl.style.width = `${(snapshot.stepProgress * 100).toFixed(2)}%`;
+      this.totalProgressEl.style.width = `${(snapshot.totalProgress * 100).toFixed(2)}%`;
+
+      if (snapshot.nextStep) {
+        this.upNextCardEl.innerHTML = renderUpNextHtml(snapshot.nextStep);
+      } else {
+        this.upNextCardEl.innerHTML = `
+          <span class="up-next-tag">Final Step</span>
+          <div class="up-next-main">
+            <div class="up-next-label">Finish strong!</div>
+          </div>
+        `;
+      }
+    }
+
+    if (this.playBtnEl) {
+      if (snapshot.status === 'running') {
+        this.playBtnEl.textContent = '⏸ Pause';
+      } else if (snapshot.status === 'halted') {
+        this.playBtnEl.textContent = '▶ Continue';
+      } else if (snapshot.status === 'finished') {
+        this.playBtnEl.textContent = '↻ Restart';
+      } else {
+        this.playBtnEl.textContent = '▶ Start';
+      }
+    }
+  }
+
+  destroy(): void {
+    if (this.keydownHandler) {
+      window.removeEventListener('keydown', this.keydownHandler);
+      this.keydownHandler = null;
+    }
+    this.releaseWakeLock();
+  }
+
+  private buildDom(): void {
+    const cb = this.options.callbacks;
+    this.rootEl.innerHTML = `
+      <div class="runner-header">
+        <h2 class="runner-routine-name"></h2>
+        <div class="runner-header-right">
+          <div class="runner-total-pill"></div>
+          ${
+            this.options.tvDisplayOnly
+              ? ''
+              : `<button class="btn btn-sm" data-action="fullscreen" title="Fullscreen (F)">⛶</button>
+                 <button class="btn btn-sm" data-action="exit" title="Back to library (Esc)">✕ Close</button>`
+          }
+        </div>
+      </div>
+
+      <div class="runner-center">
+        <div class="runner-group-line"></div>
+        <div class="runner-clock">00:00</div>
+        <div class="runner-step-label"></div>
+        <div class="runner-badges"></div>
+        <div class="runner-status-pill" style="display:none"></div>
+      </div>
+
+      <div class="runner-bars">
+        <div class="progress-track">
+          <div class="progress-fill-step" style="width:0%"></div>
+        </div>
+        <div class="progress-track total">
+          <div class="progress-fill-total" style="width:0%"></div>
+        </div>
+      </div>
+
+      <div class="runner-footer">
+        <div class="up-next-card"></div>
+        ${
+          this.options.tvDisplayOnly
+            ? ''
+            : `<div class="runner-controls">
+                <button class="btn" data-action="prev" title="Previous step (←)">⏮</button>
+                <button class="btn btn-primary" data-action="toggle" title="Play / Pause (Space)">▶ Start</button>
+                <button class="btn" data-action="next" title="Next step (→)">⏭</button>
+                <button class="btn" data-action="add15" title="Add 15 seconds (+)">+15s</button>
+                <button class="btn" data-action="restart" title="Restart">↻</button>
+                <button class="btn" data-action="mute" title="Toggle Sound (M)">${this.options.muted ? '🔇 Muted' : '🔊 Sound'}</button>
+                ${this.options.showCastButton ? `<button class="btn btn-cast" data-action="cast">📺 Cast</button>` : ''}
+              </div>`
+        }
+      </div>
+    `;
+
+    this.routineNameEl = this.rootEl.querySelector('.runner-routine-name')!;
+    this.totalPillEl = this.rootEl.querySelector('.runner-total-pill')!;
+    this.groupLineEl = this.rootEl.querySelector('.runner-group-line')!;
+    this.clockEl = this.rootEl.querySelector('.runner-clock')!;
+    this.stepLabelEl = this.rootEl.querySelector('.runner-step-label')!;
+    this.badgesEl = this.rootEl.querySelector('.runner-badges')!;
+    this.statusPillEl = this.rootEl.querySelector('.runner-status-pill')!;
+    this.stepProgressEl = this.rootEl.querySelector('.progress-fill-step')!;
+    this.totalProgressEl = this.rootEl.querySelector('.progress-fill-total')!;
+    this.upNextCardEl = this.rootEl.querySelector('.up-next-card')!;
+    this.playBtnEl = this.rootEl.querySelector('[data-action="toggle"]');
+    this.muteBtnEl = this.rootEl.querySelector('[data-action="mute"]');
+
+    if (!this.options.tvDisplayOnly && cb) {
+      this.rootEl.addEventListener('click', (e) => {
+        const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
+        if (!btn) return;
+        const action = btn.dataset.action;
+        if (action === 'toggle') cb.onTogglePlayPause?.();
+        else if (action === 'prev') cb.onPrev?.();
+        else if (action === 'next') cb.onNext?.();
+        else if (action === 'add15') cb.onAddTime?.(15_000);
+        else if (action === 'restart') cb.onRestart?.();
+        else if (action === 'mute') cb.onToggleMute?.();
+        else if (action === 'exit') cb.onExit?.();
+        else if (action === 'cast') cb.onCastCurrent?.();
+        else if (action === 'fullscreen') this.toggleFullscreen();
+      });
+    }
+  }
+
+  private bindKeyboard(): void {
+    const cb = this.options.callbacks;
+    this.keydownHandler = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        cb?.onTogglePlayPause?.();
+      } else if (e.key === 'ArrowRight') {
+        cb?.onNext?.();
+      } else if (e.key === 'ArrowLeft') {
+        cb?.onPrev?.();
+      } else if (e.key === '+' || e.key === '=') {
+        cb?.onAddTime?.(15_000);
+      } else if (e.key.toLowerCase() === 'm') {
+        cb?.onToggleMute?.();
+      } else if (e.key.toLowerCase() === 'f') {
+        this.toggleFullscreen();
+      } else if (e.key === 'Escape' && !document.fullscreenElement) {
+        cb?.onExit?.();
+      }
+    };
+    window.addEventListener('keydown', this.keydownHandler);
+  }
+
+  private toggleFullscreen(): void {
+    if (!document.fullscreenElement) {
+      this.rootEl.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  }
+
+  private async requestWakeLock(): Promise<void> {
+    try {
+      const nav = navigator as unknown as {
+        wakeLock?: { request(type: 'screen'): Promise<{ release(): Promise<void> }> };
+      };
+      if (nav.wakeLock) {
+        this.wakeLock = await nav.wakeLock.request('screen');
+      }
+    } catch {
+      // Wake Lock not available or denied
+    }
+  }
+
+  private releaseWakeLock(): void {
+    if (this.wakeLock) {
+      this.wakeLock.release().catch(() => {});
+      this.wakeLock = null;
+    }
+  }
+}

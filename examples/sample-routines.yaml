@@ -1,0 +1,44 @@
+routines:
+  - name: Sweet Spot 3x8
+    folder: Cycling
+    defaults:
+      countdown: 5
+    steps:
+      - 5m Warm-up 55% @85RPM Seated
+      - repeat: 3
+        name: Main Set @90RPM
+        steps:
+          - 6m 88-92% Seated | half
+          - 2m 100% @75RPM Standing
+          - 3m Recovery 50% @85RPM Seated | skip=last
+      - 5m Cool-down 50% Seated
+
+  - name: VO2 Max 4x3
+    folder: Cycling
+    defaults:
+      countdown: 5
+    start: 10s Get Ready | count=5
+    steps:
+      - 5m Warm-up 60% @90RPM Seated
+      - repeat: 4
+        name: VO2 Intervals
+        steps:
+          - 3m 115% @95RPM Seated | half
+          - 3m Recovery 50% @85RPM Seated | skip=last
+      - 5m Cool-down 45% Seated
+
+  - name: Gear Ramp Climb
+    folder: Climbing
+    defaults:
+      countdown: 3
+    steps:
+      - 5m Warm-up 60% @85RPM Seated
+      - repeat: 2
+        name: Progressive Climb @75RPM
+        steps:
+          - 2m 80% Seated
+          - 1m +1 gear
+          - 1m +1 gear
+          - 1m +1 gear Standing
+          - 2m Drop 3 gears 85RPM Seated | skip=last
+      - 4m Cool-down 50% Seated
