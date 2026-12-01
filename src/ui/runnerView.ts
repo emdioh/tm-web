@@ -11,12 +11,14 @@ export interface RunnerViewCallbacks {
   onToggleMute?: () => void;
   onExit?: () => void;
   onCastCurrent?: () => void;
+  onSaveRoutine?: () => void;
 }
 
 export interface RunnerViewOptions {
   /** True when running inside Chromecast Custom Receiver or DashCast TV display (hides interactive controls) */
   tvDisplayOnly: boolean;
   showCastButton?: boolean;
+  showSaveButton?: boolean;
   muted?: boolean;
   callbacks?: RunnerViewCallbacks;
 }
@@ -401,6 +403,7 @@ export class RunnerView {
                 <button class="btn" data-action="add15" title="Add 15 seconds (+)">+15s</button>
                 <button class="btn" data-action="restart" title="Restart">↻</button>
                 <button class="btn" data-action="mute" title="Toggle Sound (M)">${this.options.muted ? '🔇 Muted' : '🔊 Sound'}</button>
+                ${this.options.showSaveButton ? `<button class="btn" data-action="save">💾 Save</button>` : ''}
                 ${this.options.showCastButton ? `<button class="btn btn-cast" data-action="cast">📺 Cast</button>` : ''}
               </div>`
         }
@@ -445,6 +448,11 @@ export class RunnerView {
         else if (action === 'mute') cb.onToggleMute?.();
         else if (action === 'exit') cb.onExit?.();
         else if (action === 'cast') cb.onCastCurrent?.();
+        else if (action === 'save') {
+          cb.onSaveRoutine?.();
+          btn.textContent = '✓ Saved';
+          (btn as HTMLButtonElement).disabled = true;
+        }
         else if (action === 'fullscreen') this.toggleFullscreen();
       });
     }

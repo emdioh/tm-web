@@ -36,7 +36,9 @@ import {
   type ImportMode,
   type StoredLibrary,
 } from '../storage/libraryStore';
+import { openGeneratorModal } from './generatorModal';
 import { openImportModal } from './importModal';
+import { renderWorkoutProfileSvg } from './profileChart';
 import { RunnerView } from './runnerView';
 import { openSettingsModal } from './settingsModal';
 
@@ -191,7 +193,24 @@ export class AppController {
     );
   }
 
-  private startLocalRunner(routine: TimerRoutine): void {
+  private saveGeneratedRoutine(routine: TimerRoutine): void {
+    const incoming: StoredLibrary = {
+      folders: [{ id: 999, name: 'Generated' }],
+      routines: [{ ...routine, folderId: 999 }],
+    };
+    const res = mergeIntoLibrary(this.library, incoming, 'merge');
+    this.library = res.library;
+    if (!this.activeRunnerView) {
+      this.renderLibrary();
+    }
+    this.showToast(
+      res.saved.ok
+        ? `Saved "${routine.name}" to Generated`
+        : `Could not save: ${res.saved.error}`,
+    );
+  }
+
+  private startLocalRunner(routine: TimerRoutine, isQuickRide = false): void {
     this.sound.unlock();
     this.stopLocalRunner();
 
@@ -208,6 +227,7 @@ export class AppController {
       showCastButton:
         this.castState.status === 'ready' ||
         this.castState.status === 'connected',
+      showSaveButton: isQuickRide,
       muted: this.settings.muted,
       callbacks: {
         onTogglePlayPause: () => {
@@ -232,6 +252,9 @@ export class AppController {
           this.sound.setMuted(this.settings.muted);
           saveSettings(this.settings);
           view?.setMuted(this.settings.muted);
+        },
+        onSaveRoutine: () => {
+          this.saveGeneratedRoutine(routine);
         },
         onCastCurrent: async () => {
           engine.pause();
@@ -384,6 +407,9 @@ export class AppController {
                     <span class="stat-chip ${diffCls}" title="Workout difficulty">${diffLabel}${factorStr}</span>
                     <span class="stat-chip">${summary.stepCount} steps</span>
                   </div>
+                  <div class="card-profile-wrap">
+                    ${renderWorkoutProfileSvg(routine, { compact: true })}
+                  </div>
                   <div class="routine-actions">
                     <button class="btn btn-primary" data-action="run" data-id="${escapeHtml(routine.id)}">▶ Start</button>
                     <button class="btn btn-cast" data-action="cast-routine" data-id="${escapeHtml(routine.id)}" title="Send to Chromecast">📺 Cast</button>
@@ -408,7 +434,8 @@ export class AppController {
             </div>
           </div>
           <div class="topbar-actions">
-            <button class="btn btn-primary" data-action="open-import">+ Import</button>
+            <button class="btn btn-primary" data-action="open-generator">⚡ Generate</button>
+            <button class="btn" data-action="open-import">+ Import</button>
             <button class="btn btn-cast ${this.castState.status === 'connected' ? 'connected' : ''}" data-action="cast-connect">
               ${escapeHtml(castBtnLabel)}
             </button>
@@ -600,6 +627,15 @@ export class AppController {
         : undefined;
 
       switch (action) {
+        case 'open-generator':
+          openGeneratorModal(this.settings.defaultCountdownSeconds, {
+            onQuickRide: (generated) => this.startLocalRunner(generated, true),
+            onCastNow: (generated) => {
+              void this.castRoutine(generated);
+            },
+            onSaveToLibrary: (generated) => this.saveGeneratedRoutine(generated),
+          });
+          break;
         case 'open-import':
           openImportModal((incoming, mode) => this.handleImport(incoming, mode));
           break;

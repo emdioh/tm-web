@@ -989,3 +989,93 @@ button {
   font-weight: 600;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
+
+/* ---------- Workout Profile Chart & Generator ---------- */
+.card-profile-wrap {
+  background: rgba(11, 15, 23, 0.7);
+  border: 1px solid rgba(38, 52, 77, 0.7);
+  border-radius: 10px;
+  padding: 5px 6px 3px;
+}
+
+.profile-chart-wrap {
+  background: rgba(11, 15, 23, 0.85);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px 6px;
+}
+
+.profile-svg {
+  display: block;
+  width: 100%;
+  height: 124px;
+}
+
+.profile-svg.compact {
+  height: 42px;
+}
+
+.profile-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.profile-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.profile-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.modal-wide {
+  width: min(820px, 100%);
+}
+
+.gen-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}
+
+.style-pill-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.style-pill {
+  font-size: 12px;
+  padding: 6px 11px;
+}
+
+.gen-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg-elev);
+  border: 1px solid var(--border);
+}
+
+.gen-preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.gen-preview-title {
+  font-size: 16px;
+  font-weight: 700;
+}
