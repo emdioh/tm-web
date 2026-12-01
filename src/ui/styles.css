@@ -458,22 +458,23 @@ button {
 
 /* ---------- 10-Foot TV / Runner View ---------- */
 .runner-screen {
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   background: radial-gradient(circle at 50% 0%, #152238 0%, #070a10 70%);
-  padding: max(clamp(14px, 3vw, 36px), env(safe-area-inset-top))
+  padding: max(clamp(10px, 2.2vh, 36px), env(safe-area-inset-top))
     max(clamp(14px, 3vw, 36px), env(safe-area-inset-right))
-    max(clamp(14px, 3vw, 36px), env(safe-area-inset-bottom))
+    max(clamp(10px, 2.2vh, 36px), env(safe-area-inset-bottom))
     max(clamp(14px, 3vw, 36px), env(safe-area-inset-left));
-  gap: clamp(12px, 2vh, 24px);
+  gap: clamp(6px, 1.6vh, 22px);
   user-select: none;
 }
 
 .runner-screen.receiver-mode {
-  padding: clamp(28px, 4vw, 56px);
+  padding: clamp(24px, 3.5vh, 56px) clamp(28px, 4vw, 56px);
 }
 
 .runner-chrome {
@@ -493,14 +494,18 @@ button {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
+  flex-shrink: 0;
 }
 
 .runner-routine-name {
-  font-size: clamp(18px, 2.6vw, 34px);
+  font-size: clamp(15px, min(2.6vw, 4vh), 34px);
   font-weight: 700;
   color: var(--text-muted);
   margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .runner-header-right {
@@ -508,25 +513,27 @@ button {
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
-  gap: 10px;
+  gap: 8px;
+  flex-shrink: 0;
 }
 
 .runner-total-pill {
   font-family: var(--font-mono);
-  font-size: clamp(14px, 1.8vw, 24px);
+  font-size: clamp(12px, min(1.8vw, 3vh), 24px);
   font-weight: 700;
-  padding: 6px 14px;
+  padding: 5px 12px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
   color: var(--text);
+  white-space: nowrap;
 }
 
 .runner-finish-pill {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(14px, 1.8vw, 24px);
+  font-size: clamp(12px, min(1.8vw, 3vh), 24px);
   font-weight: 700;
-  padding: 6px 14px;
+  padding: 5px 12px;
   border-radius: 999px;
   background: rgba(34, 197, 94, 0.14);
   border: 1px solid rgba(34, 197, 94, 0.35);
@@ -536,12 +543,13 @@ button {
 
 .runner-center {
   flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: clamp(10px, 2vh, 22px);
+  gap: clamp(4px, 1.5vh, 20px);
 }
 
 .runner-group-line {
@@ -549,8 +557,8 @@ button {
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: clamp(8px, 1.2vw, 14px);
-  font-size: clamp(16px, 2.3vw, 32px);
+  gap: clamp(6px, 1vw, 14px);
+  font-size: clamp(13px, min(2.3vw, 4vh), 32px);
   font-weight: 700;
   color: #7dd3fc;
   letter-spacing: 0.02em;
@@ -560,14 +568,14 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: clamp(4px, 0.6vw, 8px) clamp(12px, 1.5vw, 20px);
+  padding: clamp(2px, 0.5vh, 8px) clamp(10px, 1.4vw, 20px);
   border-radius: 999px;
   background: rgba(56, 189, 248, 0.18);
   border: 2px solid #38bdf8;
   color: #e0f2fe;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(14px, 2vw, 28px);
+  font-size: clamp(12px, min(2vw, 3.6vh), 28px);
   font-weight: 800;
 }
 
@@ -579,9 +587,9 @@ button {
 .runner-clock {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(4.8rem, 20vw, 15rem);
+  font-size: clamp(3.4rem, min(19vw, 28vh), 15rem);
   font-weight: 800;
-  line-height: 0.95;
+  line-height: 0.94;
   letter-spacing: -0.04em;
   color: #ffffff;
   text-shadow: 0 8px 40px rgba(0, 0, 0, 0.65);
@@ -597,10 +605,10 @@ button {
 }
 
 .runner-step-label {
-  font-size: clamp(1.5rem, 4.4vw, 4rem);
+  font-size: clamp(1.25rem, min(4.2vw, 7.2vh), 4rem);
   font-weight: 800;
-  line-height: 1.15;
-  max-width: 92%;
+  line-height: 1.12;
+  max-width: 94%;
   color: #f8fafc;
 }
 
@@ -608,13 +616,13 @@ button {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: clamp(8px, 1.4vw, 16px);
+  gap: clamp(6px, 1.2vw, 16px);
 }
 
 .metric-badge {
-  font-size: clamp(15px, 2.3vw, 30px);
+  font-size: clamp(12px, min(2.2vw, 3.8vh), 30px);
   font-weight: 800;
-  padding: clamp(6px, 0.9vw, 12px) clamp(14px, 2vw, 26px);
+  padding: clamp(3px, 0.7vh, 12px) clamp(10px, 1.8vw, 26px);
   border-radius: 999px;
   letter-spacing: 0.02em;
 }
@@ -689,12 +697,13 @@ button {
 .runner-bars {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: clamp(5px, 1vh, 10px);
+  flex-shrink: 0;
 }
 
 .progress-track {
   width: 100%;
-  height: clamp(10px, 1.4vh, 18px);
+  height: clamp(8px, 1.4vh, 18px);
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.1);
   overflow: hidden;
@@ -707,7 +716,7 @@ button {
 }
 
 .progress-track.total {
-  height: clamp(6px, 0.8vh, 10px);
+  height: clamp(5px, 0.8vh, 10px);
 }
 
 .progress-fill-total {
@@ -721,24 +730,25 @@ button {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: clamp(8px, 1.2vh, 14px);
+  flex-shrink: 0;
 }
 
 .up-next-card {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: clamp(10px, 1.4vw, 18px);
-  padding: clamp(12px, 1.5vw, 20px) clamp(16px, 2vw, 26px);
+  gap: clamp(8px, 1.2vw, 18px);
+  padding: clamp(8px, 1.3vh, 20px) clamp(12px, 1.8vw, 26px);
   border-radius: 14px;
   background: rgba(255, 255, 255, 0.07);
   border: 1px solid rgba(125, 211, 252, 0.25);
   flex: 1;
-  min-width: 260px;
+  min-width: 220px;
 }
 
 .up-next-tag {
-  font-size: clamp(11px, 1.4vw, 16px);
+  font-size: clamp(11px, min(1.4vw, 2.6vh), 16px);
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -749,13 +759,13 @@ button {
 .up-next-main {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
   flex: 1;
-  min-width: 160px;
+  min-width: 140px;
 }
 
 .up-next-label {
-  font-size: clamp(16px, 2.3vw, 30px);
+  font-size: clamp(14px, min(2.2vw, 4vh), 30px);
   font-weight: 700;
   color: #f1f5f9;
   line-height: 1.2;
@@ -766,7 +776,7 @@ button {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  font-size: clamp(12px, 1.4vw, 18px);
+  font-size: clamp(11px, min(1.4vw, 2.5vh), 18px);
   color: var(--text-muted);
 }
 
@@ -774,7 +784,7 @@ button {
   padding: 2px 8px;
   border-radius: 999px;
   font-weight: 700;
-  font-size: clamp(11px, 1.3vw, 17px);
+  font-size: clamp(11px, min(1.3vw, 2.4vh), 17px);
   background: rgba(255, 255, 255, 0.1);
   color: #e2e8f0;
 }
@@ -792,7 +802,7 @@ button {
 
 .up-next-dur {
   font-family: var(--font-mono);
-  font-size: clamp(16px, 2.2vw, 28px);
+  font-size: clamp(14px, min(2.1vw, 3.8vh), 28px);
   font-weight: 800;
   color: #cbd5e1;
   white-space: nowrap;
@@ -806,8 +816,77 @@ button {
 }
 
 .runner-controls .btn {
-  padding: 12px 16px;
-  font-size: 15px;
+  padding: 10px 14px;
+  font-size: 14px;
+}
+
+/* Short landscape viewports (phones in landscape): guarantee Up Next stays visible */
+@media (max-height: 540px) and (orientation: landscape) {
+  .runner-screen {
+    padding: max(8px, env(safe-area-inset-top))
+      max(14px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(14px, env(safe-area-inset-left));
+    gap: 6px;
+  }
+
+  .runner-header-right {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+
+  .runner-center {
+    gap: 4px;
+  }
+
+  .runner-clock {
+    font-size: clamp(2.8rem, 23vh, 6rem);
+  }
+
+  .runner-step-label {
+    font-size: clamp(1.1rem, 6.2vh, 2rem);
+  }
+
+  .runner-status-pill {
+    padding: 3px 12px;
+    font-size: 12px;
+  }
+
+  .runner-footer {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .up-next-card {
+    padding: 7px 12px;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+
+  .up-next-main {
+    min-width: 0;
+  }
+
+  .up-next-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .runner-controls {
+    flex-wrap: nowrap;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .runner-controls .btn {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+
+  .runner-screen.controls-hidden .runner-controls {
+    display: none;
+  }
 }
 
 /* ---------- Modal ---------- */
