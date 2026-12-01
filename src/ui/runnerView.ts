@@ -112,54 +112,10 @@ function renderLoopLineHtml(step: FlattenedStep): string {
 }
 
 function renderUpNextHtml(next: FlattenedStep): string {
-  const chips: string[] = [];
-
-  if (next.timerTotalLoops > 1) {
-    chips.push(
-      `<span class="up-next-badge loop">Loop ${next.timerLoop}/${next.timerTotalLoops}</span>`,
-    );
-  }
-  const frames = next.groupFrames ?? [];
-  const lastFrame = frames.length > 0 ? frames[frames.length - 1] : null;
-  if (lastFrame && (lastFrame.name || lastFrame.totalLoops > 1)) {
-    const label = [
-      lastFrame.name ? escapeHtml(lastFrame.name) : '',
-      lastFrame.totalLoops > 1 ? `${lastFrame.loop}/${lastFrame.totalLoops}` : '',
-    ]
-      .filter(Boolean)
-      .join(' • ');
-    chips.push(`<span class="up-next-badge loop">${label}</span>`);
-  } else if (next.groupTotalLoops > 1) {
-    const label = [
-      next.groupName ? escapeHtml(next.groupName) : 'Round',
-      `${next.groupLoop}/${next.groupTotalLoops}`,
-    ].join(' ');
-    chips.push(`<span class="up-next-badge loop">${label}</span>`);
-  }
-
-  const { metrics } = next;
-  if (metrics.intensityPercent !== null) {
-    chips.push(`<span class="up-next-badge">${metrics.intensityPercent}%</span>`);
-  }
-  if (metrics.cadenceRpm !== null) {
-    chips.push(`<span class="up-next-badge">${metrics.cadenceRpm} RPM</span>`);
-  }
-  if (metrics.isStanding === true) {
-    chips.push(`<span class="up-next-badge standing">STANDING</span>`);
-  } else if (metrics.isStanding === false) {
-    chips.push(`<span class="up-next-badge">Seated</span>`);
-  }
-  if (metrics.gearDelta !== 0) {
-    const sign = metrics.gearDelta > 0 ? '+' : '';
-    const unit = Math.abs(metrics.gearDelta) === 1 ? 'Gear' : 'Gears';
-    chips.push(`<span class="up-next-badge">${sign}${metrics.gearDelta} ${unit}</span>`);
-  }
-
   return `
     <span class="up-next-tag">Up Next</span>
     <div class="up-next-main">
       <div class="up-next-label">${escapeHtml(next.label)}</div>
-      ${chips.length > 0 ? `<div class="up-next-sub">${chips.join('')}</div>` : ''}
     </div>
     <span class="up-next-dur">${formatDurationMs(next.length)}</span>
   `;

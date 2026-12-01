@@ -748,7 +748,7 @@ button {
 }
 
 .up-next-tag {
-  font-size: clamp(11px, min(1.4vw, 2.6vh), 16px);
+  font-size: clamp(12px, min(1.5vw, 2.8vh), 18px);
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.08em;
@@ -759,50 +759,20 @@ button {
 .up-next-main {
   display: flex;
   flex-direction: column;
-  gap: 3px;
   flex: 1;
   min-width: 140px;
 }
 
 .up-next-label {
-  font-size: clamp(14px, min(2.2vw, 4vh), 30px);
-  font-weight: 700;
+  font-size: clamp(18px, min(3vw, 5.4vh), 38px);
+  font-weight: 800;
   color: #f1f5f9;
-  line-height: 1.2;
-}
-
-.up-next-sub {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  font-size: clamp(11px, min(1.4vw, 2.5vh), 18px);
-  color: var(--text-muted);
-}
-
-.up-next-badge {
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-weight: 700;
-  font-size: clamp(11px, min(1.3vw, 2.4vh), 17px);
-  background: rgba(255, 255, 255, 0.1);
-  color: #e2e8f0;
-}
-
-.up-next-badge.standing {
-  background: rgba(251, 191, 36, 0.22);
-  color: #fef08a;
-}
-
-.up-next-badge.loop {
-  background: rgba(56, 189, 248, 0.18);
-  color: #bae6fd;
-  font-family: var(--font-mono);
+  line-height: 1.15;
 }
 
 .up-next-dur {
   font-family: var(--font-mono);
-  font-size: clamp(14px, min(2.1vw, 3.8vh), 28px);
+  font-size: clamp(18px, min(2.8vw, 5vh), 34px);
   font-weight: 800;
   color: #cbd5e1;
   white-space: nowrap;
@@ -868,9 +838,14 @@ button {
   }
 
   .up-next-label {
+    font-size: clamp(17px, 5.2vh, 26px);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .up-next-dur {
+    font-size: clamp(17px, 5vh, 26px);
   }
 
   .runner-controls {
