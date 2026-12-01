@@ -27,6 +27,14 @@ export function formatDurationShort(ms: number): string {
   return parts.join(' ');
 }
 
+export function formatFinishTime(remainingMs: number, nowMs = Date.now()): string {
+  const finishDate = new Date(nowMs + Math.max(0, remainingMs));
+  return finishDate.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export function formatDifficultyLabel(level: DifficultyLevel): string {
   switch (level) {
     case 'EASY':

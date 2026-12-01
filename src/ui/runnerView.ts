@@ -1,4 +1,4 @@
-import { formatDurationMs } from '../core/formatters';
+import { formatDurationMs, formatFinishTime } from '../core/formatters';
 import type { FlattenedStep } from '../core/types';
 import type { RunnerSnapshot } from '../core/timerEngine';
 
@@ -171,6 +171,7 @@ export class RunnerView {
   private rootEl: HTMLElement;
   private routineNameEl!: HTMLElement;
   private totalPillEl!: HTMLElement;
+  private finishPillEl!: HTMLElement;
   private groupLineEl!: HTMLElement;
   private clockEl!: HTMLElement;
   private stepLabelEl!: HTMLElement;
@@ -183,6 +184,9 @@ export class RunnerView {
   private muteBtnEl: HTMLButtonElement | null = null;
   private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
   private wakeLock: { release(): Promise<void> } | null = null;
+  private lastSnapshot: RunnerSnapshot | null = null;
+  private finishedAtMs: number | null = null;
+  private clockRefreshTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(container: HTMLElement, options: RunnerViewOptions) {
     this.container = container;
@@ -196,6 +200,11 @@ export class RunnerView {
       this.bindKeyboard();
     }
     this.requestWakeLock();
+    this.clockRefreshTimer = setInterval(() => {
+      if (this.lastSnapshot && this.lastSnapshot.status !== 'finished') {
+        this.updateFinishPill(this.lastSnapshot);
+      }
+    }, 10_000);
   }
 
   setMuted(muted: boolean): void {
@@ -206,8 +215,12 @@ export class RunnerView {
   }
 
   showIdleMessage(title: string, subtitle: string): void {
+    this.lastSnapshot = null;
+    this.finishedAtMs = null;
     this.routineNameEl.textContent = 'TM Web';
     this.totalPillEl.textContent = 'CAST READY';
+    this.finishPillEl.style.display = 'none';
+    this.finishPillEl.textContent = '';
     this.groupLineEl.textContent = '';
     this.clockEl.textContent = '--:--';
     this.clockEl.className = 'runner-clock';
@@ -221,12 +234,20 @@ export class RunnerView {
   }
 
   render(snapshot: RunnerSnapshot): void {
+    this.lastSnapshot = snapshot;
+    if (snapshot.status === 'finished') {
+      if (this.finishedAtMs === null) this.finishedAtMs = Date.now();
+    } else {
+      this.finishedAtMs = null;
+    }
+
     this.routineNameEl.textContent = snapshot.routineName || 'Workout';
     const stepPos =
       snapshot.totalSteps > 0
         ? `Step ${Math.min(snapshot.stepIndex + 1, snapshot.totalSteps)}/${snapshot.totalSteps}`
         : '';
     this.totalPillEl.textContent = `${stepPos}  •  -${formatDurationMs(snapshot.totalRemainingMs)}`;
+    this.updateFinishPill(snapshot);
 
     if (snapshot.status === 'finished') {
       this.groupLineEl.textContent = 'Workout Complete';
@@ -303,11 +324,28 @@ export class RunnerView {
   }
 
   destroy(): void {
+    if (this.clockRefreshTimer !== null) {
+      clearInterval(this.clockRefreshTimer);
+      this.clockRefreshTimer = null;
+    }
     if (this.keydownHandler) {
       window.removeEventListener('keydown', this.keydownHandler);
       this.keydownHandler = null;
     }
     this.releaseWakeLock();
+  }
+
+  private updateFinishPill(snapshot: RunnerSnapshot): void {
+    if (snapshot.status === 'finished') {
+      const doneAt = this.finishedAtMs ?? Date.now();
+      this.finishPillEl.textContent = `Finished ${formatFinishTime(0, doneAt)}`;
+      this.finishPillEl.style.display = 'inline-block';
+    } else if (snapshot.totalSteps > 0) {
+      this.finishPillEl.textContent = `Ends ${formatFinishTime(snapshot.totalRemainingMs)}`;
+      this.finishPillEl.style.display = 'inline-block';
+    } else {
+      this.finishPillEl.style.display = 'none';
+    }
   }
 
   private buildDom(): void {
@@ -317,6 +355,7 @@ export class RunnerView {
         <h2 class="runner-routine-name"></h2>
         <div class="runner-header-right">
           <div class="runner-total-pill"></div>
+          <div class="runner-finish-pill" style="display:none"></div>
           ${
             this.options.tvDisplayOnly
               ? ''
@@ -363,6 +402,7 @@ export class RunnerView {
 
     this.routineNameEl = this.rootEl.querySelector('.runner-routine-name')!;
     this.totalPillEl = this.rootEl.querySelector('.runner-total-pill')!;
+    this.finishPillEl = this.rootEl.querySelector('.runner-finish-pill')!;
     this.groupLineEl = this.rootEl.querySelector('.runner-group-line')!;
     this.clockEl = this.rootEl.querySelector('.runner-clock')!;
     this.stepLabelEl = this.rootEl.querySelector('.runner-step-label')!;

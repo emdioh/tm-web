@@ -7,6 +7,7 @@ import {
   formatDifficultyLabel,
   formatDurationMs,
   formatDurationShort,
+  formatFinishTime,
 } from '../core/formatters';
 import {
   exportToTimerMachineJson,
@@ -496,10 +497,16 @@ export class AppController {
         ? `${snap.routineName} — Finished`
         : `${snap.routineName}${loopTag}: ${cur?.label ?? ''}`
       : 'Connected — pick a routine to cast';
+    const finishText =
+      snap && snap.status !== 'finished'
+        ? ` • Ends ${formatFinishTime(snap.totalRemainingMs)}`
+        : '';
     const nextText =
       snap && snap.nextStep
-        ? `Next: ${snap.nextStep.label} (${formatDurationMs(snap.nextStep.length)})`
-        : '';
+        ? `Next: ${snap.nextStep.label} (${formatDurationMs(snap.nextStep.length)})${finishText}`
+        : finishText
+          ? finishText.slice(3)
+          : '';
     const timeText = snap ? formatDurationMs(snap.stepRemainingMs) : '--:--';
     const isRunning = snap?.status === 'running';
     const isHalted = snap?.status === 'halted';
