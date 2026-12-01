@@ -1,6 +1,7 @@
 import { formatDurationMs, formatFinishTime } from '../core/formatters';
 import type { FlattenedStep } from '../core/types';
 import type { RunnerSnapshot } from '../core/timerEngine';
+import { renderStepListProfileSvg } from './profileChart';
 
 export interface RunnerViewCallbacks {
   onTogglePlayPause?: () => void;
@@ -139,7 +140,9 @@ export class RunnerView {
   private badgesEl!: HTMLElement;
   private statusPillEl!: HTMLElement;
   private stepProgressEl!: HTMLElement;
-  private totalProgressEl!: HTMLElement;
+  private effortFutureEl!: HTMLElement;
+  private effortPastEl!: HTMLElement;
+  private effortPlayheadEl!: HTMLElement;
   private upNextCardEl!: HTMLElement;
   private playBtnEl: HTMLButtonElement | null = null;
   private muteBtnEl: HTMLButtonElement | null = null;
@@ -194,6 +197,9 @@ export class RunnerView {
     this.renderedRailStepIndex = -1;
     this.renderedRailFinished = false;
     this.stepRailListEl.innerHTML = '';
+    this.effortFutureEl.innerHTML = '';
+    this.effortPastEl.innerHTML = '';
+    this.setEffortProgress(0);
     this.routineNameEl.textContent = 'TM Web';
     this.totalPillEl.textContent = 'CAST READY';
     this.finishPillEl.style.display = 'none';
@@ -206,7 +212,7 @@ export class RunnerView {
     this.statusPillEl.textContent = subtitle;
     this.statusPillEl.style.display = subtitle ? 'inline-block' : 'none';
     this.stepProgressEl.style.width = '0%';
-    this.totalProgressEl.style.width = '0%';
+    this.setEffortProgress(0);
     this.upNextCardEl.innerHTML = `<span class="up-next-tag">Ready</span><span class="up-next-label">Pick a routine on your phone and tap Cast</span>`;
   }
 
@@ -236,7 +242,7 @@ export class RunnerView {
       this.statusPillEl.textContent = 'Finished';
       this.statusPillEl.style.display = 'inline-block';
       this.stepProgressEl.style.width = '100%';
-      this.totalProgressEl.style.width = '100%';
+      this.setEffortProgress(1);
       this.upNextCardEl.innerHTML = `<span class="up-next-tag">Done</span><span class="up-next-label">${escapeHtml(snapshot.routineName)} completed</span>`;
     } else if (snapshot.currentStep) {
       const step = snapshot.currentStep;
@@ -274,7 +280,7 @@ export class RunnerView {
       }
 
       this.stepProgressEl.style.width = `${(snapshot.stepProgress * 100).toFixed(2)}%`;
-      this.totalProgressEl.style.width = `${(snapshot.totalProgress * 100).toFixed(2)}%`;
+      this.setEffortProgress(snapshot.totalProgress);
 
       if (snapshot.nextStep) {
         this.upNextCardEl.innerHTML = renderUpNextHtml(snapshot.nextStep);
@@ -400,6 +406,19 @@ export class RunnerView {
           `,
         )
         .join('');
+
+      this.effortFutureEl.innerHTML = renderStepListProfileSvg(items, {
+        compact: true,
+        monochrome: false,
+        width: 800,
+        height: 44,
+      });
+      this.effortPastEl.innerHTML = renderStepListProfileSvg(items, {
+        compact: true,
+        monochrome: true,
+        width: 800,
+        height: 44,
+      });
     }
 
     if (
@@ -426,6 +445,15 @@ export class RunnerView {
     }
 
     requestAnimationFrame(() => this.scrollActiveRailItem(rebuilt));
+  }
+
+  private setEffortProgress(progress: number): void {
+    const clamped = Math.max(0, Math.min(1, progress));
+    const pct = clamped * 100;
+    const rightInset = (100 - pct).toFixed(3);
+    this.effortPastEl.style.clipPath = `inset(0 ${rightInset}% 0 0)`;
+    this.effortPlayheadEl.style.left = `${pct.toFixed(3)}%`;
+    this.effortPlayheadEl.style.opacity = clamped > 0 && clamped < 1 ? '1' : '0';
   }
 
   private scrollActiveRailItem(instant = false): void {
@@ -481,8 +509,10 @@ export class RunnerView {
         <div class="progress-track">
           <div class="progress-fill-step" style="width:0%"></div>
         </div>
-        <div class="progress-track total">
-          <div class="progress-fill-total" style="width:0%"></div>
+        <div class="effort-progress" aria-label="Overall workout effort progress">
+          <div class="effort-layer effort-future"></div>
+          <div class="effort-layer effort-past" style="clip-path:inset(0 100% 0 0)"></div>
+          <div class="effort-playhead" style="left:0%;opacity:0"></div>
         </div>
       </div>
 
@@ -516,7 +546,9 @@ export class RunnerView {
     this.badgesEl = this.rootEl.querySelector('.runner-badges')!;
     this.statusPillEl = this.rootEl.querySelector('.runner-status-pill')!;
     this.stepProgressEl = this.rootEl.querySelector('.progress-fill-step')!;
-    this.totalProgressEl = this.rootEl.querySelector('.progress-fill-total')!;
+    this.effortFutureEl = this.rootEl.querySelector('.effort-future')!;
+    this.effortPastEl = this.rootEl.querySelector('.effort-past')!;
+    this.effortPlayheadEl = this.rootEl.querySelector('.effort-playhead')!;
     this.upNextCardEl = this.rootEl.querySelector('.up-next-card')!;
     this.playBtnEl = this.rootEl.querySelector('[data-action="toggle"]');
     this.muteBtnEl = this.rootEl.querySelector('[data-action="mute"]');

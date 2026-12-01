@@ -15,6 +15,9 @@ export interface StepListItem {
   label: string;
   length: number;
   groupTag: string | null;
+  effectiveIntensity: number;
+  isStanding: boolean;
+  isWarmUpOrCoolDown: boolean;
 }
 
 export interface RunnerSnapshot {
@@ -107,6 +110,11 @@ export class TimerEngine {
         label: s.label,
         length: s.length,
         groupTag: tagParts.length > 0 ? tagParts.join(' · ') : null,
+        effectiveIntensity: s.metrics.isWarmUpOrCoolDown
+          ? (s.metrics.intensityPercent ?? 55)
+          : s.metrics.effectiveIntensity,
+        isStanding: s.metrics.isStanding === true,
+        isWarmUpOrCoolDown: s.metrics.isWarmUpOrCoolDown,
       };
     });
     this.totalDurationMs = this.steps.reduce((acc, s) => acc + s.length, 0);

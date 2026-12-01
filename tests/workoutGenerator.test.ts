@@ -7,7 +7,10 @@ import {
   generateWorkoutRoutine,
   WORKOUT_STYLES,
 } from '../src/core/workoutGenerator';
-import { renderWorkoutProfileSvg } from '../src/ui/profileChart';
+import {
+  renderStepListProfileSvg,
+  renderWorkoutProfileSvg,
+} from '../src/ui/profileChart';
 
 describe('generateWorkoutRoutine', () => {
   it('generates a valid workout for every single style and renders an SVG profile', () => {
@@ -34,10 +37,26 @@ describe('generateWorkoutRoutine', () => {
         summary.totalDuration,
       );
 
-      // Renders SVG chart with bars
+      // Renders SVG chart with bars (both color and monochrome elapsed layer)
       const svg = renderWorkoutProfileSvg(routine, { compact: false });
       expect(svg).toContain('<svg');
       expect(svg).toContain('<rect');
+      const mono = renderStepListProfileSvg(
+        [
+          {
+            index: 0,
+            label: '100% Standing',
+            length: 60_000,
+            groupTag: null,
+            effectiveIntensity: 100,
+            isStanding: true,
+            isWarmUpOrCoolDown: false,
+          },
+        ],
+        { compact: true, monochrome: true },
+      );
+      expect(mono).toContain('#6b7280');
+      expect(mono).toContain('#9ca3af');
     }
   });
 
