@@ -143,6 +143,7 @@ export interface AppSettings {
   useDashCastFallback: boolean;
   defaultCountdownSeconds: number;
   defaultStepBeep: boolean;
+  autoFullscreen: boolean;
   muted: boolean;
   volume: number;
 }
@@ -152,6 +153,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   useDashCastFallback: true,
   defaultCountdownSeconds: 3,
   defaultStepBeep: true,
+  autoFullscreen: true,
   muted: false,
   volume: 0.75,
 };

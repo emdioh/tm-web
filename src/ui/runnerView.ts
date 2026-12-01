@@ -182,11 +182,16 @@ export class RunnerView {
   private upNextCardEl!: HTMLElement;
   private playBtnEl: HTMLButtonElement | null = null;
   private muteBtnEl: HTMLButtonElement | null = null;
+  private fullscreenBtnEl: HTMLButtonElement | null = null;
   private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
+  private fullscreenHandler: (() => void) | null = null;
+  private pointerMoveHandler: ((e: PointerEvent) => void) | null = null;
   private wakeLock: { release(): Promise<void> } | null = null;
   private lastSnapshot: RunnerSnapshot | null = null;
   private finishedAtMs: number | null = null;
   private clockRefreshTimer: ReturnType<typeof setInterval> | null = null;
+  private hideControlsTimer: ReturnType<typeof setTimeout> | null = null;
+  private controlsHidden = false;
 
   constructor(container: HTMLElement, options: RunnerViewOptions) {
     this.container = container;
@@ -198,6 +203,7 @@ export class RunnerView {
 
     if (!options.tvDisplayOnly) {
       this.bindKeyboard();
+      this.bindFullscreenAndChrome();
     }
     this.requestWakeLock();
     this.clockRefreshTimer = setInterval(() => {
@@ -321,9 +327,43 @@ export class RunnerView {
         this.playBtnEl.textContent = '▶ Start';
       }
     }
+
+    if (!this.options.tvDisplayOnly) {
+      if (snapshot.status !== 'running') {
+        this.setControlsHidden(false);
+        this.clearAutoHideTimer();
+      } else if (!this.controlsHidden && this.hideControlsTimer === null) {
+        this.scheduleAutoHide();
+      }
+    }
+  }
+
+  enterFullscreen(): void {
+    if (document.fullscreenElement) return;
+    const el = this.rootEl as HTMLElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    };
+    if (typeof el.requestFullscreen === 'function') {
+      try {
+        const res = el.requestFullscreen({ navigationUI: 'hide' });
+        if (res && typeof res.catch === 'function') {
+          res.catch(() => {});
+        }
+      } catch {
+        // Fallback for browsers rejecting options object
+        el.requestFullscreen().catch(() => {});
+      }
+    } else if (typeof el.webkitRequestFullscreen === 'function') {
+      try {
+        el.webkitRequestFullscreen();
+      } catch {
+        // Ignore
+      }
+    }
   }
 
   destroy(): void {
+    this.clearAutoHideTimer();
     if (this.clockRefreshTimer !== null) {
       clearInterval(this.clockRefreshTimer);
       this.clockRefreshTimer = null;
@@ -331,6 +371,17 @@ export class RunnerView {
     if (this.keydownHandler) {
       window.removeEventListener('keydown', this.keydownHandler);
       this.keydownHandler = null;
+    }
+    if (this.fullscreenHandler) {
+      document.removeEventListener('fullscreenchange', this.fullscreenHandler);
+      this.fullscreenHandler = null;
+    }
+    if (this.pointerMoveHandler) {
+      this.rootEl.removeEventListener('pointermove', this.pointerMoveHandler);
+      this.pointerMoveHandler = null;
+    }
+    if (document.fullscreenElement === this.rootEl) {
+      document.exitFullscreen?.().catch(() => {});
     }
     this.releaseWakeLock();
   }
@@ -359,8 +410,8 @@ export class RunnerView {
           ${
             this.options.tvDisplayOnly
               ? ''
-              : `<button class="btn btn-sm" data-action="fullscreen" title="Fullscreen (F)">⛶</button>
-                 <button class="btn btn-sm" data-action="exit" title="Back to library (Esc)">✕ Close</button>`
+              : `<button class="btn btn-sm runner-chrome" data-action="fullscreen" title="Fullscreen (F)">⛶ Fullscreen</button>
+                 <button class="btn btn-sm runner-chrome" data-action="exit" title="Back to library (Esc)">✕ Close</button>`
           }
         </div>
       </div>
@@ -387,7 +438,7 @@ export class RunnerView {
         ${
           this.options.tvDisplayOnly
             ? ''
-            : `<div class="runner-controls">
+            : `<div class="runner-controls runner-chrome">
                 <button class="btn" data-action="prev" title="Previous step (←)">⏮</button>
                 <button class="btn btn-primary" data-action="toggle" title="Play / Pause (Space)">▶ Start</button>
                 <button class="btn" data-action="next" title="Next step (→)">⏭</button>
@@ -413,11 +464,22 @@ export class RunnerView {
     this.upNextCardEl = this.rootEl.querySelector('.up-next-card')!;
     this.playBtnEl = this.rootEl.querySelector('[data-action="toggle"]');
     this.muteBtnEl = this.rootEl.querySelector('[data-action="mute"]');
+    this.fullscreenBtnEl = this.rootEl.querySelector('[data-action="fullscreen"]');
 
     if (!this.options.tvDisplayOnly && cb) {
       this.rootEl.addEventListener('click', (e) => {
         const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
-        if (!btn) return;
+        if (!btn) {
+          // Tap background to toggle controls visibility while running
+          if (this.controlsHidden) {
+            this.revealControls();
+          } else if (this.lastSnapshot?.status === 'running') {
+            this.setControlsHidden(true);
+            this.clearAutoHideTimer();
+          }
+          return;
+        }
+        this.revealControls();
         const action = btn.dataset.action;
         if (action === 'toggle') cb.onTogglePlayPause?.();
         else if (action === 'prev') cb.onPrev?.();
@@ -438,6 +500,7 @@ export class RunnerView {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
         return;
       }
+      this.revealControls();
       if (e.code === 'Space') {
         e.preventDefault();
         cb?.onTogglePlayPause?.();
@@ -458,9 +521,56 @@ export class RunnerView {
     window.addEventListener('keydown', this.keydownHandler);
   }
 
+  private bindFullscreenAndChrome(): void {
+    this.fullscreenHandler = () => {
+      const isFs = Boolean(document.fullscreenElement);
+      if (this.fullscreenBtnEl) {
+        this.fullscreenBtnEl.textContent = isFs ? '✕ Exit FS' : '⛶ Fullscreen';
+      }
+    };
+    document.addEventListener('fullscreenchange', this.fullscreenHandler);
+
+    this.pointerMoveHandler = (e: PointerEvent) => {
+      if (e.pointerType === 'mouse') {
+        this.revealControls();
+      }
+    };
+    this.rootEl.addEventListener('pointermove', this.pointerMoveHandler);
+  }
+
+  private setControlsHidden(hidden: boolean): void {
+    this.controlsHidden = hidden;
+    this.rootEl.classList.toggle('controls-hidden', hidden);
+  }
+
+  private revealControls(): void {
+    this.setControlsHidden(false);
+    this.clearAutoHideTimer();
+    if (this.lastSnapshot?.status === 'running') {
+      this.scheduleAutoHide();
+    }
+  }
+
+  private scheduleAutoHide(): void {
+    this.clearAutoHideTimer();
+    this.hideControlsTimer = setTimeout(() => {
+      this.hideControlsTimer = null;
+      if (this.lastSnapshot?.status === 'running') {
+        this.setControlsHidden(true);
+      }
+    }, 4000);
+  }
+
+  private clearAutoHideTimer(): void {
+    if (this.hideControlsTimer !== null) {
+      clearTimeout(this.hideControlsTimer);
+      this.hideControlsTimer = null;
+    }
+  }
+
   private toggleFullscreen(): void {
     if (!document.fullscreenElement) {
-      this.rootEl.requestFullscreen?.().catch(() => {});
+      this.enterFullscreen();
     } else {
       document.exitFullscreen?.().catch(() => {});
     }

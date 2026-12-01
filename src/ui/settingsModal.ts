@@ -72,6 +72,13 @@ export function openSettingsModal(
         <button class="btn btn-sm" id="test-beep-btn">🔊 Test Beep</button>
       </div>
 
+      <div class="field-row">
+        <label style="display:flex;align-items:center;gap:8px;font-size:14px;">
+          <input type="checkbox" id="auto-fullscreen-toggle" ${current.autoFullscreen ? 'checked' : ''} />
+          Auto-enter immersive fullscreen when starting a routine
+        </label>
+      </div>
+
       <hr style="border:none;border-top:1px solid var(--border);margin:4px 0;" />
 
       <div class="field">
@@ -97,6 +104,7 @@ export function openSettingsModal(
   const countdownEl = backdrop.querySelector<HTMLInputElement>('#default-countdown')!;
   const volumeEl = backdrop.querySelector<HTMLInputElement>('#volume-range')!;
   const stepBeepEl = backdrop.querySelector<HTMLInputElement>('#default-beep-toggle')!;
+  const autoFsEl = backdrop.querySelector<HTMLInputElement>('#auto-fullscreen-toggle')!;
 
   backdrop.addEventListener('click', (e) => {
     if (e.target === backdrop || (e.target as HTMLElement).closest('[data-close]')) {
@@ -135,6 +143,7 @@ export function openSettingsModal(
       useDashCastFallback: dashCastEl.checked,
       defaultCountdownSeconds: Math.max(0, Math.min(30, parseInt(countdownEl.value, 10) || 0)),
       defaultStepBeep: stepBeepEl.checked,
+      autoFullscreen: autoFsEl.checked,
       volume: Math.max(0, Math.min(1, parseFloat(volumeEl.value) || 0.75)),
     };
     callbacks.onSave(next);

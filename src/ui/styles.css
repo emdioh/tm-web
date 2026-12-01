@@ -464,13 +464,29 @@ button {
   flex-direction: column;
   justify-content: space-between;
   background: radial-gradient(circle at 50% 0%, #152238 0%, #070a10 70%);
-  padding: clamp(14px, 3vw, 36px);
+  padding: max(clamp(14px, 3vw, 36px), env(safe-area-inset-top))
+    max(clamp(14px, 3vw, 36px), env(safe-area-inset-right))
+    max(clamp(14px, 3vw, 36px), env(safe-area-inset-bottom))
+    max(clamp(14px, 3vw, 36px), env(safe-area-inset-left));
   gap: clamp(12px, 2vh, 24px);
   user-select: none;
 }
 
 .runner-screen.receiver-mode {
   padding: clamp(28px, 4vw, 56px);
+}
+
+.runner-chrome {
+  transition: opacity 0.28s ease;
+}
+
+.runner-screen.controls-hidden .runner-chrome {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.runner-screen.controls-hidden {
+  cursor: none;
 }
 
 .runner-header {

@@ -250,6 +250,9 @@ export class AppController {
 
     this.activeEngine = engine;
     this.activeRunnerView = view;
+    if (this.settings.autoFullscreen) {
+      view.enterFullscreen();
+    }
     engine.load(routine, true);
   }
 
