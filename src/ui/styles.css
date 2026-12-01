@@ -794,11 +794,19 @@ button {
   flex-wrap: wrap;
   gap: 8px;
   align-items: center;
+  touch-action: manipulation;
 }
 
 .runner-controls .btn {
   padding: 10px 14px;
+  min-height: 44px;
+  min-width: 44px;
   font-size: 14px;
+  touch-action: manipulation;
+}
+
+.runner-screen button {
+  touch-action: manipulation;
 }
 
 /* Landscape mode (phones in landscape, tablets, laptops, TVs):
@@ -926,20 +934,49 @@ button {
     font-weight: 800;
   }
 
-  /* In landscape, the full scrolling step rail replaces the bottom Up Next card */
+  /* In landscape, the full scrolling step rail replaces the bottom Up Next card,
+     and controls float as an overlay pill so the progress bars never shift */
   .runner-footer {
-    justify-content: flex-end;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+    z-index: 30;
   }
 
   .up-next-card {
     display: none;
   }
 
-  .runner-screen.receiver-mode .runner-footer {
-    display: none;
+  .runner-controls {
+    position: fixed;
+    left: 50%;
+    bottom: max(22px, calc(env(safe-area-inset-bottom) + 14px));
+    transform: translateX(-50%);
+    pointer-events: auto;
+    z-index: 31;
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 16px;
+    background: rgba(11, 15, 23, 0.9);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid rgba(125, 211, 252, 0.32);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.65);
+    transition:
+      opacity 0.22s ease,
+      transform 0.22s ease;
   }
 
-  .runner-screen.controls-hidden .runner-footer {
+  .runner-screen.controls-hidden .runner-controls {
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 10px);
+  }
+
+  .runner-screen.receiver-mode .runner-footer {
     display: none;
   }
 }
@@ -949,7 +986,7 @@ button {
   .runner-screen {
     padding: max(8px, env(safe-area-inset-top))
       max(14px, env(safe-area-inset-right))
-      max(8px, env(safe-area-inset-bottom))
+      max(10px, env(safe-area-inset-bottom))
       max(14px, env(safe-area-inset-left));
     gap: 6px;
   }
@@ -976,20 +1013,17 @@ button {
     font-size: 12px;
   }
 
-  .runner-footer {
-    flex-wrap: nowrap;
-    gap: 8px;
-  }
-
   .runner-controls {
-    flex-wrap: nowrap;
+    bottom: max(14px, calc(env(safe-area-inset-bottom) + 10px));
+    padding: 6px 8px;
     gap: 6px;
-    flex-shrink: 0;
   }
 
   .runner-controls .btn {
-    padding: 7px 10px;
-    font-size: 13px;
+    padding: 8px 12px;
+    min-height: 40px;
+    min-width: 40px;
+    font-size: 14px;
   }
 }
 

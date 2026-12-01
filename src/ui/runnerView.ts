@@ -524,40 +524,55 @@ export class RunnerView {
 
     if (!this.options.tvDisplayOnly && cb) {
       this.rootEl.addEventListener('click', (e) => {
-        const railStep = (e.target as HTMLElement).closest<HTMLElement>('[data-step-index]');
+        const target = e.target as HTMLElement;
+
+        // 1. Always handle explicit action buttons first
+        const btn = target.closest<HTMLElement>('[data-action]');
+        if (btn) {
+          this.revealControls();
+          const action = btn.dataset.action;
+          if (action === 'toggle') cb.onTogglePlayPause?.();
+          else if (action === 'prev') cb.onPrev?.();
+          else if (action === 'next') cb.onNext?.();
+          else if (action === 'add15') cb.onAddTime?.(15_000);
+          else if (action === 'restart') cb.onRestart?.();
+          else if (action === 'mute') cb.onToggleMute?.();
+          else if (action === 'exit') cb.onExit?.();
+          else if (action === 'cast') cb.onCastCurrent?.();
+          else if (action === 'save') {
+            cb.onSaveRoutine?.();
+            btn.textContent = '✓ Saved';
+            (btn as HTMLButtonElement).disabled = true;
+          } else if (action === 'fullscreen') this.toggleFullscreen();
+          return;
+        }
+
+        // 2. Tapping inside the controls bar gap should keep controls open (never dismiss on a near-miss)
+        if (target.closest('.runner-controls')) {
+          this.revealControls();
+          return;
+        }
+
+        // 3. When controls are hidden, tapping anywhere wakes them cleanly without accidental step jumps
+        if (this.controlsHidden) {
+          this.revealControls();
+          return;
+        }
+
+        // 4. When controls are visible, tapping a step in the left rail jumps directly to it
+        const railStep = target.closest<HTMLElement>('[data-step-index]');
         if (railStep?.dataset.stepIndex !== undefined) {
           this.revealControls();
           const idx = parseInt(railStep.dataset.stepIndex, 10);
           if (!Number.isNaN(idx)) cb.onJumpToStep?.(idx);
           return;
         }
-        const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
-        if (!btn) {
-          // Tap background to toggle controls visibility while running
-          if (this.controlsHidden) {
-            this.revealControls();
-          } else if (this.lastSnapshot?.status === 'running') {
-            this.setControlsHidden(true);
-            this.clearAutoHideTimer();
-          }
-          return;
+
+        // 5. Tapping open background while running hides controls
+        if (this.lastSnapshot?.status === 'running') {
+          this.setControlsHidden(true);
+          this.clearAutoHideTimer();
         }
-        this.revealControls();
-        const action = btn.dataset.action;
-        if (action === 'toggle') cb.onTogglePlayPause?.();
-        else if (action === 'prev') cb.onPrev?.();
-        else if (action === 'next') cb.onNext?.();
-        else if (action === 'add15') cb.onAddTime?.(15_000);
-        else if (action === 'restart') cb.onRestart?.();
-        else if (action === 'mute') cb.onToggleMute?.();
-        else if (action === 'exit') cb.onExit?.();
-        else if (action === 'cast') cb.onCastCurrent?.();
-        else if (action === 'save') {
-          cb.onSaveRoutine?.();
-          btn.textContent = '✓ Saved';
-          (btn as HTMLButtonElement).disabled = true;
-        }
-        else if (action === 'fullscreen') this.toggleFullscreen();
       });
     }
   }
@@ -607,12 +622,8 @@ export class RunnerView {
   }
 
   private setControlsHidden(hidden: boolean): void {
-    const changed = this.controlsHidden !== hidden;
     this.controlsHidden = hidden;
     this.rootEl.classList.toggle('controls-hidden', hidden);
-    if (changed) {
-      requestAnimationFrame(() => this.scrollActiveRailItem(true));
-    }
   }
 
   private revealControls(): void {
@@ -630,7 +641,7 @@ export class RunnerView {
       if (this.lastSnapshot?.status === 'running') {
         this.setControlsHidden(true);
       }
-    }, 4000);
+    }, 6000);
   }
 
   private clearAutoHideTimer(): void {
