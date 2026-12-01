@@ -10,6 +10,13 @@ export type RunnerSoundEvent =
   | { type: 'halted'; step: FlattenedStep }
   | { type: 'finished' };
 
+export interface StepListItem {
+  index: number;
+  label: string;
+  length: number;
+  groupTag: string | null;
+}
+
 export interface RunnerSnapshot {
   routineId: string;
   routineName: string;
@@ -19,6 +26,8 @@ export interface RunnerSnapshot {
   currentStep: FlattenedStep | null;
   nextStep: FlattenedStep | null;
   upcomingSteps: FlattenedStep[];
+  /** Lightweight full flattened step list for the landscape scrolling step rail */
+  stepList: StepListItem[];
   /** Remaining ms in current step */
   stepRemainingMs: number;
   /** Elapsed ms in current step */
@@ -50,6 +59,7 @@ export interface TimerEngineOptions {
 export class TimerEngine {
   private routine: TimerRoutine | null = null;
   private steps: FlattenedStep[] = [];
+  private stepList: StepListItem[] = [];
   private status: RunnerStatus = 'idle';
   private stepIndex = 0;
   private stepDurationMs = 0;
@@ -87,6 +97,18 @@ export class TimerEngine {
     this.stopLoop();
     this.routine = routine;
     this.steps = flattenTimer(routine);
+    this.stepList = this.steps.map((s) => {
+      const tagParts: string[] = [];
+      if (s.groupName) tagParts.push(s.groupName);
+      if (s.groupTotalLoops > 1) tagParts.push(`${s.groupLoop}/${s.groupTotalLoops}`);
+      else if (s.timerTotalLoops > 1) tagParts.push(`${s.timerLoop}/${s.timerTotalLoops}`);
+      return {
+        index: s.index,
+        label: s.label,
+        length: s.length,
+        groupTag: tagParts.length > 0 ? tagParts.join(' · ') : null,
+      };
+    });
     this.totalDurationMs = this.steps.reduce((acc, s) => acc + s.length, 0);
     this.stepIndex = 0;
     this.resetStepState(0);
@@ -316,6 +338,7 @@ export class TimerEngine {
       currentStep,
       nextStep,
       upcomingSteps,
+      stepList: this.stepList,
       stepRemainingMs: this.stepRemainingMs,
       stepElapsedMs,
       stepDurationMs: this.stepDurationMs,

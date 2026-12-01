@@ -541,6 +541,17 @@ button {
   white-space: nowrap;
 }
 
+.runner-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.runner-rail {
+  display: none;
+}
+
 .runner-center {
   flex: 1;
   min-height: 0;
@@ -790,7 +801,150 @@ button {
   font-size: 14px;
 }
 
-/* Short landscape viewports (phones in landscape): guarantee Up Next stays visible */
+/* Landscape mode (phones in landscape, tablets, laptops, TVs):
+   Left scrolling step rail with current step centered + right big timer */
+@media (orientation: landscape) and (min-width: 560px) {
+  .runner-body {
+    display: grid;
+    grid-template-columns: minmax(210px, 34%) 1fr;
+    gap: clamp(14px, 2.5vw, 40px);
+    align-items: stretch;
+  }
+
+  .runner-rail {
+    display: block;
+    position: relative;
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      #000 18%,
+      #000 82%,
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0%,
+      #000 18%,
+      #000 82%,
+      transparent 100%
+    );
+  }
+
+  .runner-rail::-webkit-scrollbar {
+    display: none;
+  }
+
+  .runner-rail-list {
+    display: flex;
+    flex-direction: column;
+    gap: clamp(4px, 0.8vh, 10px);
+    padding-top: 42vh;
+    padding-bottom: 42vh;
+  }
+
+  .rail-step {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: clamp(6px, 1vh, 12px) clamp(10px, 1.2vw, 16px);
+    border-radius: 12px;
+    border-left: 4px solid transparent;
+    color: var(--text-muted);
+    opacity: 0.55;
+    cursor: pointer;
+    transition:
+      opacity 0.25s ease,
+      background 0.25s ease,
+      border-color 0.25s ease,
+      transform 0.25s ease;
+  }
+
+  .rail-step.is-done {
+    opacity: 0.34;
+  }
+
+  .rail-step.is-next {
+    opacity: 0.86;
+    color: #dbeafe;
+  }
+
+  .rail-step.is-current {
+    opacity: 1;
+    color: #ffffff;
+    background: rgba(56, 189, 248, 0.16);
+    border-left-color: #38bdf8;
+    box-shadow: 0 4px 20px rgba(14, 165, 233, 0.16);
+  }
+
+  .rail-step-main {
+    min-width: 0;
+    flex: 1;
+    text-align: left;
+  }
+
+  .rail-step-label {
+    font-size: clamp(13px, min(1.8vw, 3.2vh), 24px);
+    font-weight: 600;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rail-step.is-current .rail-step-label {
+    font-size: clamp(15px, min(2.2vw, 3.8vh), 28px);
+    font-weight: 800;
+    white-space: normal;
+  }
+
+  .rail-step-meta {
+    font-size: clamp(10px, min(1.2vw, 2vh), 15px);
+    color: #7dd3fc;
+    opacity: 0.85;
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .rail-step-dur {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: clamp(12px, min(1.6vw, 2.8vh), 22px);
+    font-weight: 700;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+
+  .rail-step.is-current .rail-step-dur {
+    color: #7dd3fc;
+    font-weight: 800;
+  }
+
+  /* In landscape, the full scrolling step rail replaces the bottom Up Next card */
+  .runner-footer {
+    justify-content: flex-end;
+  }
+
+  .up-next-card {
+    display: none;
+  }
+
+  .runner-screen.receiver-mode .runner-footer {
+    display: none;
+  }
+
+  .runner-screen.controls-hidden .runner-footer {
+    display: none;
+  }
+}
+
+/* Short landscape viewports (phones in landscape) */
 @media (max-height: 540px) and (orientation: landscape) {
   .runner-screen {
     padding: max(8px, env(safe-area-inset-top))
@@ -810,11 +964,11 @@ button {
   }
 
   .runner-clock {
-    font-size: clamp(2.8rem, 23vh, 6rem);
+    font-size: clamp(2.8rem, 26vh, 6.4rem);
   }
 
   .runner-step-label {
-    font-size: clamp(1.1rem, 6.2vh, 2rem);
+    font-size: clamp(1.1rem, 6.6vh, 2.2rem);
   }
 
   .runner-status-pill {
@@ -827,27 +981,6 @@ button {
     gap: 8px;
   }
 
-  .up-next-card {
-    padding: 7px 12px;
-    min-width: 0;
-    flex-wrap: nowrap;
-  }
-
-  .up-next-main {
-    min-width: 0;
-  }
-
-  .up-next-label {
-    font-size: clamp(17px, 5.2vh, 26px);
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-
-  .up-next-dur {
-    font-size: clamp(17px, 5vh, 26px);
-  }
-
   .runner-controls {
     flex-wrap: nowrap;
     gap: 6px;
@@ -857,10 +990,6 @@ button {
   .runner-controls .btn {
     padding: 7px 10px;
     font-size: 13px;
-  }
-
-  .runner-screen.controls-hidden .runner-controls {
-    display: none;
   }
 }
 

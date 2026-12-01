@@ -62,6 +62,10 @@ function boot(): void {
                 sound.unlock();
                 engine.nextStep();
               },
+              onJumpToStep: (idx) => {
+                sound.unlock();
+                engine.jumpToStep(idx);
+              },
               onAddTime: (delta) => engine.addTime(delta),
               onRestart: () => {
                 sound.unlock();

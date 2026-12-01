@@ -6,6 +6,7 @@ export interface RunnerViewCallbacks {
   onTogglePlayPause?: () => void;
   onPrev?: () => void;
   onNext?: () => void;
+  onJumpToStep?: (index: number) => void;
   onAddTime?: (deltaMs: number) => void;
   onRestart?: () => void;
   onToggleMute?: () => void;
@@ -130,6 +131,8 @@ export class RunnerView {
   private routineNameEl!: HTMLElement;
   private totalPillEl!: HTMLElement;
   private finishPillEl!: HTMLElement;
+  private stepRailEl!: HTMLElement;
+  private stepRailListEl!: HTMLElement;
   private groupLineEl!: HTMLElement;
   private clockEl!: HTMLElement;
   private stepLabelEl!: HTMLElement;
@@ -144,12 +147,16 @@ export class RunnerView {
   private keydownHandler: ((e: KeyboardEvent) => void) | null = null;
   private fullscreenHandler: (() => void) | null = null;
   private pointerMoveHandler: ((e: PointerEvent) => void) | null = null;
+  private resizeHandler: (() => void) | null = null;
   private wakeLock: { release(): Promise<void> } | null = null;
   private lastSnapshot: RunnerSnapshot | null = null;
   private finishedAtMs: number | null = null;
   private clockRefreshTimer: ReturnType<typeof setInterval> | null = null;
   private hideControlsTimer: ReturnType<typeof setTimeout> | null = null;
   private controlsHidden = false;
+  private renderedRailKey = '';
+  private renderedRailStepIndex = -1;
+  private renderedRailFinished = false;
 
   constructor(container: HTMLElement, options: RunnerViewOptions) {
     this.container = container;
@@ -163,6 +170,8 @@ export class RunnerView {
       this.bindKeyboard();
       this.bindFullscreenAndChrome();
     }
+    this.resizeHandler = () => this.scrollActiveRailItem(true);
+    window.addEventListener('resize', this.resizeHandler);
     this.requestWakeLock();
     this.clockRefreshTimer = setInterval(() => {
       if (this.lastSnapshot && this.lastSnapshot.status !== 'finished') {
@@ -181,6 +190,10 @@ export class RunnerView {
   showIdleMessage(title: string, subtitle: string): void {
     this.lastSnapshot = null;
     this.finishedAtMs = null;
+    this.renderedRailKey = '';
+    this.renderedRailStepIndex = -1;
+    this.renderedRailFinished = false;
+    this.stepRailListEl.innerHTML = '';
     this.routineNameEl.textContent = 'TM Web';
     this.totalPillEl.textContent = 'CAST READY';
     this.finishPillEl.style.display = 'none';
@@ -212,6 +225,7 @@ export class RunnerView {
         : '';
     this.totalPillEl.textContent = `${stepPos}  •  -${formatDurationMs(snapshot.totalRemainingMs)}`;
     this.updateFinishPill(snapshot);
+    this.updateStepRail(snapshot);
 
     if (snapshot.status === 'finished') {
       this.groupLineEl.textContent = 'Workout Complete';
@@ -338,6 +352,10 @@ export class RunnerView {
       this.rootEl.removeEventListener('pointermove', this.pointerMoveHandler);
       this.pointerMoveHandler = null;
     }
+    if (this.resizeHandler) {
+      window.removeEventListener('resize', this.resizeHandler);
+      this.resizeHandler = null;
+    }
     if (document.fullscreenElement === this.rootEl) {
       document.exitFullscreen?.().catch(() => {});
     }
@@ -357,6 +375,77 @@ export class RunnerView {
     }
   }
 
+  private updateStepRail(snapshot: RunnerSnapshot): void {
+    const items = snapshot.stepList ?? [];
+    const key = `${snapshot.routineId}:${items.length}:${items[0]?.label ?? ''}`;
+    const isFinished = snapshot.status === 'finished';
+    let rebuilt = false;
+
+    if (key !== this.renderedRailKey) {
+      this.renderedRailKey = key;
+      this.renderedRailStepIndex = -1;
+      this.renderedRailFinished = false;
+      rebuilt = true;
+
+      this.stepRailListEl.innerHTML = items
+        .map(
+          (item) => `
+            <div class="rail-step" data-step-index="${item.index}">
+              <div class="rail-step-main">
+                <div class="rail-step-label">${escapeHtml(item.label)}</div>
+                ${item.groupTag ? `<div class="rail-step-meta">${escapeHtml(item.groupTag)}</div>` : ''}
+              </div>
+              <span class="rail-step-dur">${formatDurationMs(item.length)}</span>
+            </div>
+          `,
+        )
+        .join('');
+    }
+
+    if (
+      !rebuilt &&
+      snapshot.stepIndex === this.renderedRailStepIndex &&
+      isFinished === this.renderedRailFinished
+    ) {
+      return;
+    }
+
+    this.renderedRailStepIndex = snapshot.stepIndex;
+    this.renderedRailFinished = isFinished;
+
+    const nodes = this.stepRailListEl.children;
+    for (let i = 0; i < nodes.length; i++) {
+      const el = nodes[i] as HTMLElement;
+      const isDone = isFinished || i < snapshot.stepIndex;
+      const isCurrent = !isFinished && i === snapshot.stepIndex;
+      const isNext = !isFinished && i === snapshot.stepIndex + 1;
+
+      el.classList.toggle('is-done', isDone);
+      el.classList.toggle('is-current', isCurrent);
+      el.classList.toggle('is-next', isNext);
+    }
+
+    requestAnimationFrame(() => this.scrollActiveRailItem(rebuilt));
+  }
+
+  private scrollActiveRailItem(instant = false): void {
+    const rail = this.stepRailEl;
+    if (!rail || rail.clientHeight === 0) return;
+    const active =
+      rail.querySelector<HTMLElement>('.rail-step.is-current') ??
+      (this.renderedRailFinished
+        ? (this.stepRailListEl.lastElementChild as HTMLElement | null)
+        : null);
+    if (!active) return;
+
+    const targetTop =
+      active.offsetTop - rail.clientHeight / 2 + active.offsetHeight / 2;
+    rail.scrollTo({
+      top: Math.max(0, targetTop),
+      behavior: instant ? 'auto' : 'smooth',
+    });
+  }
+
   private buildDom(): void {
     const cb = this.options.callbacks;
     this.rootEl.innerHTML = `
@@ -374,12 +463,18 @@ export class RunnerView {
         </div>
       </div>
 
-      <div class="runner-center">
-        <div class="runner-group-line"></div>
-        <div class="runner-clock">00:00</div>
-        <div class="runner-step-label"></div>
-        <div class="runner-badges"></div>
-        <div class="runner-status-pill" style="display:none"></div>
+      <div class="runner-body">
+        <aside class="runner-rail" aria-label="Routine steps">
+          <div class="runner-rail-list"></div>
+        </aside>
+
+        <div class="runner-center">
+          <div class="runner-group-line"></div>
+          <div class="runner-clock">00:00</div>
+          <div class="runner-step-label"></div>
+          <div class="runner-badges"></div>
+          <div class="runner-status-pill" style="display:none"></div>
+        </div>
       </div>
 
       <div class="runner-bars">
@@ -413,6 +508,8 @@ export class RunnerView {
     this.routineNameEl = this.rootEl.querySelector('.runner-routine-name')!;
     this.totalPillEl = this.rootEl.querySelector('.runner-total-pill')!;
     this.finishPillEl = this.rootEl.querySelector('.runner-finish-pill')!;
+    this.stepRailEl = this.rootEl.querySelector('.runner-rail')!;
+    this.stepRailListEl = this.rootEl.querySelector('.runner-rail-list')!;
     this.groupLineEl = this.rootEl.querySelector('.runner-group-line')!;
     this.clockEl = this.rootEl.querySelector('.runner-clock')!;
     this.stepLabelEl = this.rootEl.querySelector('.runner-step-label')!;
@@ -427,6 +524,13 @@ export class RunnerView {
 
     if (!this.options.tvDisplayOnly && cb) {
       this.rootEl.addEventListener('click', (e) => {
+        const railStep = (e.target as HTMLElement).closest<HTMLElement>('[data-step-index]');
+        if (railStep?.dataset.stepIndex !== undefined) {
+          this.revealControls();
+          const idx = parseInt(railStep.dataset.stepIndex, 10);
+          if (!Number.isNaN(idx)) cb.onJumpToStep?.(idx);
+          return;
+        }
         const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-action]');
         if (!btn) {
           // Tap background to toggle controls visibility while running
@@ -503,8 +607,12 @@ export class RunnerView {
   }
 
   private setControlsHidden(hidden: boolean): void {
+    const changed = this.controlsHidden !== hidden;
     this.controlsHidden = hidden;
     this.rootEl.classList.toggle('controls-hidden', hidden);
+    if (changed) {
+      requestAnimationFrame(() => this.scrollActiveRailItem(true));
+    }
   }
 
   private revealControls(): void {

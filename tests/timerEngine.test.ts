@@ -21,6 +21,11 @@ steps:
     engine.load(routines[0], false);
     expect(engine.getSnapshot().status).toBe('paused');
     expect(engine.getSnapshot().currentStep?.label).toBe('Hard 110%');
+    expect(engine.getSnapshot().stepList.map((s) => s.label)).toEqual([
+      'Hard 110%',
+      'Hold',
+      'Final Sprint',
+    ]);
 
     engine.start();
     expect(sounds[0]?.type).toBe('step_start');

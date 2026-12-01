@@ -242,6 +242,10 @@ export class AppController {
           this.sound.unlock();
           engine.nextStep();
         },
+        onJumpToStep: (idx) => {
+          this.sound.unlock();
+          engine.jumpToStep(idx);
+        },
         onAddTime: (delta) => engine.addTime(delta),
         onRestart: () => {
           this.sound.unlock();
