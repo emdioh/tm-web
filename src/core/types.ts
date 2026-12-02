@@ -153,7 +153,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   useDashCastFallback: true,
   defaultCountdownSeconds: 3,
   defaultStepBeep: true,
-  autoFullscreen: false,
+  autoFullscreen: true,
   muted: false,
   volume: 0.75,
 };

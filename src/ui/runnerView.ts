@@ -318,7 +318,7 @@ export class RunnerView {
 
   enterFullscreen(): void {
     if (document.fullscreenElement) return;
-    const el = this.rootEl as HTMLElement & {
+    const el = document.documentElement as HTMLElement & {
       webkitRequestFullscreen?: () => Promise<void> | void;
     };
     if (typeof el.requestFullscreen === 'function') {
@@ -362,7 +362,7 @@ export class RunnerView {
       window.removeEventListener('resize', this.resizeHandler);
       this.resizeHandler = null;
     }
-    if (document.fullscreenElement === this.rootEl) {
+    if (document.fullscreenElement) {
       document.exitFullscreen?.().catch(() => {});
     }
     this.releaseWakeLock();
