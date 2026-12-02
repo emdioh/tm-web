@@ -5,12 +5,20 @@ export interface SaveRoutineResult {
   folderName: string;
 }
 
+export interface SaveRoutineModalOptions {
+  title?: string;
+  submitLabel?: string;
+}
+
 export function openSaveRoutineModal(
   initialName: string,
   folders: Folder[],
   defaultFolderName = 'Generated',
+  options: SaveRoutineModalOptions = {},
 ): Promise<SaveRoutineResult | null> {
   return new Promise((resolve) => {
+    const title = options.title ?? '💾 Save Routine';
+    const submitLabel = options.submitLabel ?? '💾 Save';
     const backdrop = document.createElement('div');
     backdrop.className = 'modal-backdrop';
 
@@ -25,7 +33,7 @@ export function openSaveRoutineModal(
 
     const folderNames = Array.from(
       new Set([
-        defaultFolderName,
+        ...(defaultFolderName ? [defaultFolderName] : []),
         ...folders.map((f) => f.name).filter(Boolean),
       ]),
     );
@@ -38,9 +46,9 @@ export function openSaveRoutineModal(
         .replace(/"/g, '&quot;');
 
     backdrop.innerHTML = `
-      <div class="modal" style="width:min(460px,100%);" role="dialog" aria-modal="true" aria-label="Save Routine">
+      <div class="modal" style="width:min(460px,100%);" role="dialog" aria-modal="true" aria-label="${escapeAttr(title)}">
         <div class="modal-header">
-          <h2>💾 Save Routine</h2>
+          <h2>${escapeAttr(title)}</h2>
           <button class="btn btn-sm" type="button" data-close>✕</button>
         </div>
 
@@ -74,7 +82,7 @@ export function openSaveRoutineModal(
 
           <div class="field-row" style="justify-content:flex-end;">
             <button class="btn" type="button" data-close>Cancel</button>
-            <button class="btn btn-primary" type="submit">💾 Save</button>
+            <button class="btn btn-primary" type="submit">${escapeAttr(submitLabel)}</button>
           </div>
         </form>
       </div>

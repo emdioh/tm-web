@@ -31,11 +31,13 @@ import {
   loadLibrary,
   loadSettings,
   mergeIntoLibrary,
+  renameRoutineInLibrary,
   saveSettings,
   STARTER_ROUTINES_YAML,
   type ImportMode,
   type StoredLibrary,
 } from '../storage/libraryStore';
+import { openExportModal } from './exportModal';
 import { openGeneratorModal } from './generatorModal';
 import { openImportModal } from './importModal';
 import { renderWorkoutProfileSvg } from './profileChart';
@@ -438,6 +440,8 @@ export class AppController {
                   <div class="routine-actions">
                     <button class="btn btn-primary" data-action="run" data-id="${escapeHtml(routine.id)}">▶ Start</button>
                     <button class="btn btn-cast" data-action="cast-routine" data-id="${escapeHtml(routine.id)}" title="Send to Chromecast">📺 Cast</button>
+                    <button class="btn btn-sm" data-action="rename" data-id="${escapeHtml(routine.id)}" title="Rename routine or change folder">✎</button>
+                    <button class="btn btn-sm" data-action="export-one" data-id="${escapeHtml(routine.id)}" title="Export routine (YAML / JSON)">⬇</button>
                     <button class="btn btn-sm" data-action="toggle-steps" data-id="${escapeHtml(routine.id)}" title="Preview steps">${isExpanded ? 'Hide' : 'Steps'}</button>
                     <button class="btn btn-sm" data-action="open-tv-link" data-id="${escapeHtml(routine.id)}" title="Open standalone TV link">TV</button>
                     <button class="btn btn-sm btn-danger" data-action="delete" data-id="${escapeHtml(routine.id)}" title="Delete">🗑</button>
@@ -461,6 +465,7 @@ export class AppController {
           <div class="topbar-actions">
             <button class="btn btn-primary" data-action="open-generator">⚡ Generate</button>
             <button class="btn" data-action="open-import">+ Import</button>
+            <button class="btn" data-action="open-export">⬇ Export</button>
             <button class="btn btn-cast ${this.castState.status === 'connected' ? 'connected' : ''}" data-action="cast-connect">
               ${escapeHtml(castBtnLabel)}
             </button>
@@ -664,6 +669,25 @@ export class AppController {
         case 'open-import':
           openImportModal((incoming, mode) => this.handleImport(incoming, mode));
           break;
+        case 'open-export': {
+          const visible = this.getFilteredSortedRoutines().map((x) => x.routine);
+          const targetRoutines =
+            visible.length > 0 ? visible : this.library.routines;
+          if (targetRoutines.length === 0) {
+            this.showToast('No routines to export');
+            break;
+          }
+          const isFiltered =
+            this.selectedFolderId !== 'all' || this.searchQuery.trim() !== '';
+          openExportModal({
+            title: isFiltered ? 'Export Filtered Routines' : 'Export All Routines',
+            filenameBase: isFiltered ? 'tm-web-routines' : 'timer-machine-backup',
+            routines: targetRoutines,
+            folders: this.library.folders,
+            onCopied: (msg) => this.showToast(msg),
+          });
+          break;
+        }
         case 'open-settings':
           openSettingsModal(this.settings, {
             onSave: (next) => {
@@ -729,6 +753,47 @@ export class AppController {
               defaultStepBeep: this.settings.defaultStepBeep,
             });
             window.open(url, '_blank');
+          }
+          break;
+        case 'rename':
+          if (routine) {
+            const currentFolder =
+              this.library.folders.find((f) => f.id === routine.folderId)?.name ?? '';
+            void openSaveRoutineModal(
+              routine.name,
+              this.library.folders,
+              currentFolder,
+              { title: '✎ Edit Routine', submitLabel: 'Save Changes' },
+            ).then((picked) => {
+              if (!picked) return;
+              const res = renameRoutineInLibrary(
+                this.library,
+                routine.id,
+                picked.name,
+                picked.folderName,
+              );
+              this.library = res.library;
+              this.renderLibrary();
+              this.showToast(
+                res.saved.ok
+                  ? `Renamed to "${picked.name}"`
+                  : `Could not save: ${res.saved.error}`,
+              );
+            });
+          }
+          break;
+        case 'export-one':
+          if (routine) {
+            const slug =
+              routine.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') ||
+              'routine';
+            openExportModal({
+              title: `Export "${routine.name}"`,
+              filenameBase: slug,
+              routines: [routine],
+              folders: this.library.folders,
+              onCopied: (msg) => this.showToast(msg),
+            });
           }
           break;
         case 'toggle-steps':

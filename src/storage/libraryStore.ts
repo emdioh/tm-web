@@ -217,6 +217,52 @@ export function deleteRoutineFromLibrary(
   return next;
 }
 
+export function renameRoutineInLibrary(
+  current: StoredLibrary,
+  routineId: string,
+  newName: string,
+  folderName?: string,
+): { library: StoredLibrary; saved: SaveResult } {
+  const cleanName = newName.trim();
+  if (!cleanName) {
+    return { library: current, saved: { ok: false, error: 'Routine name cannot be empty.' } };
+  }
+
+  const folders = current.folders.map((f) => ({ ...f }));
+  let targetFolderId: number | undefined;
+
+  if (folderName !== undefined) {
+    const cleanFolder = folderName.trim();
+    if (!cleanFolder) {
+      targetFolderId = FOLDER_DEFAULT;
+    } else {
+      const existing = folders.find(
+        (f) => f.name.toLowerCase() === cleanFolder.toLowerCase(),
+      );
+      if (existing) {
+        targetFolderId = existing.id;
+      } else {
+        const nextId = folders.reduce((m, f) => Math.max(m, f.id), 10) + 1;
+        folders.push({ id: nextId, name: cleanFolder });
+        targetFolderId = nextId;
+      }
+    }
+  }
+
+  const routines = current.routines.map((r) => {
+    if (r.id !== routineId) return r;
+    return {
+      ...r,
+      name: cleanName,
+      folderId: targetFolderId !== undefined ? targetFolderId : r.folderId,
+    };
+  });
+
+  const nextLib: StoredLibrary = { routines, folders };
+  const saved = saveLibrary(nextLib);
+  return { library: nextLib, saved };
+}
+
 /**
  * Loads routines from a remote HTTP(S) URL.
  * Supports direct JSON/YAML routine files as well as a manifest `{ sources: ["..."] }`.
