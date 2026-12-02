@@ -29,12 +29,15 @@ export interface WorkoutStyleInfo {
   description: string;
 }
 
+export const ALLOWED_EFFORTS = [50, 70, 90, 100, 120, 130] as const;
+export type AllowedEffort = (typeof ALLOWED_EFFORTS)[number];
+
 export const WORKOUT_STYLES: WorkoutStyleInfo[] = [
   {
     id: 'sweet_spot',
     name: 'Sweet Spot / Tempo',
     shortName: 'Sweet Spot',
-    description: 'Sustained 88–94% aerobic blocks with short recoveries',
+    description: 'Sustained 90% aerobic blocks with short recoveries',
   },
   {
     id: 'over_unders',
@@ -151,8 +154,31 @@ function shuffle<T>(rng: () => number, list: readonly T[]): T[] {
   return arr;
 }
 
-function roundTo5(val: number): number {
-  return Math.round(val / 5) * 5;
+function snapEffort(val: number): AllowedEffort {
+  let closest: AllowedEffort = ALLOWED_EFFORTS[0];
+  let bestDist = Math.abs(val - closest);
+  for (const e of ALLOWED_EFFORTS) {
+    const d = Math.abs(val - e);
+    if (d < bestDist) {
+      bestDist = d;
+      closest = e;
+    }
+  }
+  return closest;
+}
+
+function stepEffort(
+  current: number,
+  deltaSteps: number,
+  minEffort: AllowedEffort = 50,
+  maxEffort: AllowedEffort = 130,
+): AllowedEffort {
+  const snapped = snapEffort(current);
+  const idx = ALLOWED_EFFORTS.indexOf(snapped);
+  const minIdx = ALLOWED_EFFORTS.indexOf(minEffort);
+  const maxIdx = ALLOWED_EFFORTS.indexOf(maxEffort);
+  const nextIdx = clamp(idx + deltaSteps, minIdx, maxIdx);
+  return ALLOWED_EFFORTS[nextIdx];
 }
 
 function clamp(val: number, min: number, max: number): number {
@@ -197,16 +223,16 @@ function wantStanding(
   return rng() < baseChance;
 }
 
-function baseIntensityForDifficulty(difficulty: DifficultyLevel): number {
+function baseIntensityForDifficulty(difficulty: DifficultyLevel): AllowedEffort {
   switch (difficulty) {
     case 'EASY':
-      return 84;
+      return 90;
     case 'MODERATE':
-      return 94;
+      return 90;
     case 'HARD':
-      return 102;
+      return 100;
     case 'VERY_HARD':
-      return 112;
+      return 120;
   }
 }
 
@@ -231,7 +257,7 @@ function buildWarmup(warmupMinutes: number, countdown: number): StepNode[] {
   if (warmupMinutes <= 0) return [];
   const totalSec = warmupMinutes * 60;
   if (warmupMinutes <= 3) {
-    return [makeStep('Warm-up 55-65% @85RPM Seated', totalSec, { countdown })];
+    return [makeStep('Warm-up 50% @85RPM Seated', totalSec, { countdown })];
   }
   const part1 = Math.round(totalSec * 0.5);
   const part2 = Math.round(totalSec * 0.35);
@@ -242,9 +268,9 @@ function buildWarmup(warmupMinutes: number, countdown: number): StepNode[] {
       name: 'Warm-up',
       loop: 1,
       steps: [
-        makeStep('Warm-up Easy Spin 55% @85RPM Seated', part1, { countdown }),
-        makeStep('Warm-up Build 68% @90RPM Seated', part2, { countdown }),
-        makeStep('Warm-up Openers 80% @95RPM Seated', part3, { countdown }),
+        makeStep('Warm-up Easy Spin 50% @85RPM Seated', part1, { countdown }),
+        makeStep('Warm-up Build 70% @90RPM Seated', part2, { countdown }),
+        makeStep('Warm-up Openers 90% @95RPM Seated', part3, { countdown }),
       ],
     },
   ];
@@ -254,7 +280,7 @@ function buildCooldown(cooldownMinutes: number, countdown: number): StepNode[] {
   if (cooldownMinutes <= 0) return [];
   const totalSec = cooldownMinutes * 60;
   if (cooldownMinutes <= 3) {
-    return [makeStep('Cool-down 45-50% @80RPM Seated', totalSec, { countdown })];
+    return [makeStep('Cool-down 50% @80RPM Seated', totalSec, { countdown })];
   }
   const part1 = Math.round(totalSec * 0.55);
   const part2 = totalSec - part1;
@@ -264,8 +290,8 @@ function buildCooldown(cooldownMinutes: number, countdown: number): StepNode[] {
       name: 'Cool-down',
       loop: 1,
       steps: [
-        makeStep('Cool-down Spin 55% @85RPM Seated', part1, { countdown }),
-        makeStep('Cool-down Easy 45% @75RPM Seated', part2, { countdown }),
+        makeStep('Cool-down Spin 70% @85RPM Seated', part1, { countdown }),
+        makeStep('Cool-down Easy 50% @75RPM Seated', part2, { countdown }),
       ],
     },
   ];
@@ -307,8 +333,13 @@ function buildBlock(
 
   switch (style) {
     case 'sweet_spot': {
-      const workInt = clamp(roundTo5(base - 6), 75, 100);
-      const surgeInt = clamp(workInt + 10, 85, 110);
+      const workInt =
+        config.difficulty === 'EASY'
+          ? 70
+          : config.difficulty === 'VERY_HARD'
+            ? 100
+            : 90;
+      const surgeInt = stepEffort(workInt, 1, 90, 120);
       const useSurge = wantStanding(config.standing, rng, 0.55);
       const restSec = safeBudget >= 900 ? 120 : 90;
       const reps = clamp(Math.round((safeBudget + restSec) / 480), 1, 4);
@@ -337,7 +368,7 @@ function buildBlock(
       }
       if (reps > 1) {
         steps.push(
-          makeStep('Recovery 55% @85RPM Seated', restSec, {
+          makeStep('Recovery 50% @85RPM Seated', restSec, {
             skipLast: true,
             countdown: cd,
           }),
@@ -353,8 +384,13 @@ function buildBlock(
     }
 
     case 'over_unders': {
-      const underInt = clamp(roundTo5(base - 6), 75, 98);
-      const overInt = clamp(roundTo5(base + 6), 92, 115);
+      const underInt =
+        config.difficulty === 'EASY'
+          ? 70
+          : config.difficulty === 'VERY_HARD'
+            ? 100
+            : 90;
+      const overInt = stepEffort(underInt, 1, 90, 120);
       const standOver = wantStanding(config.standing, rng, 0.5);
       const underSec = pick(rng, [90, 120]);
       const overSec = pick(rng, [45, 60]);
@@ -377,7 +413,8 @@ function buildBlock(
     }
 
     case 'vo2_max': {
-      const workInt = clamp(roundTo5(base + 12), 95, 125);
+      const workInt = stepEffort(base, 1, 100, 120);
+      const kickInt = stepEffort(workInt, 1, 100, 130);
       const workSec = pick(rng, [120, 150, 180]);
       const restSec = workSec >= 180 ? 150 : 120;
       const reps = clamp(
@@ -392,7 +429,7 @@ function buildBlock(
               half: true,
               countdown: cd,
             }),
-            makeStep(`VO2 Kick ${clamp(workInt + 5, 100, 130)}% @80RPM Standing`, 30, {
+            makeStep(`VO2 Kick ${kickInt}% @80RPM Standing`, 30, {
               countdown: cd,
             }),
           ]
@@ -418,7 +455,8 @@ function buildBlock(
     }
 
     case 'gear_ramp': {
-      const startInt = clamp(roundTo5(base - 18), 65, 90);
+      const startInt: AllowedEffort =
+        config.difficulty === 'VERY_HARD' ? 90 : 70;
       const stepsUp = pick(rng, [3, 4]);
       const stepSec = 60;
       const restSec = 90;
@@ -429,6 +467,7 @@ function buildBlock(
         3,
       );
       const standTop = wantStanding(config.standing, rng, 0.85);
+      const summitInt = snapEffort(startInt + stepsUp * 10);
       const steps: StepNode[] = [
         makeStep(`Base Climb ${startInt}% @80RPM Seated`, stepSec, { countdown: cd }),
       ];
@@ -436,11 +475,9 @@ function buildBlock(
         const isLast = i === stepsUp;
         if (isLast && standTop) {
           steps.push(
-            makeStep(
-              `Summit ${clamp(startInt + stepsUp * 10, 95, 125)}% @70RPM Standing`,
-              stepSec,
-              { countdown: cd },
-            ),
+            makeStep(`Summit ${summitInt}% @70RPM Standing`, stepSec, {
+              countdown: cd,
+            }),
           );
         } else {
           steps.push(
@@ -452,7 +489,7 @@ function buildBlock(
       }
       if (reps > 1) {
         steps.push(
-          makeStep(`Drop ${stepsUp} gears 55% @85RPM Seated`, restSec, {
+          makeStep(`Drop ${stepsUp} gears 50% @85RPM Seated`, restSec, {
             skipLast: true,
             countdown: cd,
           }),
@@ -468,31 +505,32 @@ function buildBlock(
     }
 
     case 'pyramid': {
-      const lowInt = clamp(roundTo5(base - 4), 80, 100);
-      const midInt = clamp(roundTo5(base + 4), 90, 110);
-      const peakInt = clamp(roundTo5(base + 12), 95, 122);
+      const lowInt: AllowedEffort =
+        config.difficulty === 'EASY' ? 70 : 90;
+      const midInt = stepEffort(lowInt, 1, 90, 120);
+      const peakInt = stepEffort(midInt, 1, 100, 130);
       const standPeak = wantStanding(config.standing, rng, 0.65);
       const scale = safeBudget >= 720 ? 60 : 30;
       const restSec = scale;
       const steps: StepNode[] = [
         makeStep(`Step 1 ${lowInt}% @90RPM Seated`, scale, { countdown: cd }),
-        makeStep('Easy Spin 55% @85RPM Seated', restSec, { countdown: cd }),
+        makeStep('Easy Spin 50% @85RPM Seated', restSec, { countdown: cd }),
         makeStep(`Step 2 ${midInt}% @92RPM Seated`, scale * 2, {
           half: true,
           countdown: cd,
         }),
-        makeStep('Easy Spin 55% @85RPM Seated', restSec, { countdown: cd }),
+        makeStep('Easy Spin 50% @85RPM Seated', restSec, { countdown: cd }),
         makeStep(
           `Apex ${peakInt}% @${standPeak ? 75 : 95}RPM ${positionTag(standPeak)}`,
           scale * 3,
           { half: true, countdown: cd },
         ),
-        makeStep('Easy Spin 55% @85RPM Seated', restSec, { countdown: cd }),
+        makeStep('Easy Spin 50% @85RPM Seated', restSec, { countdown: cd }),
         makeStep(`Step Down ${midInt}% @92RPM Seated`, scale * 2, {
           half: true,
           countdown: cd,
         }),
-        makeStep('Easy Spin 55% @85RPM Seated', restSec, { countdown: cd }),
+        makeStep('Easy Spin 50% @85RPM Seated', restSec, { countdown: cd }),
         makeStep(`Final Step ${lowInt}% @95RPM Seated`, scale, { countdown: cd }),
       ];
       const node: GroupItem = {
@@ -505,7 +543,12 @@ function buildBlock(
     }
 
     case 'micro_bursts': {
-      const burstInt = clamp(roundTo5(base + 18), 100, 130);
+      const burstInt: AllowedEffort =
+        config.difficulty === 'VERY_HARD'
+          ? 130
+          : config.difficulty === 'EASY'
+            ? 100
+            : 120;
       const pattern = pick(rng, [
         { work: 30, rest: 30, label: '30/30' },
         { work: 40, rest: 20, label: '40/20' },
@@ -538,7 +581,8 @@ function buildBlock(
     }
 
     case 'torque_climbs': {
-      const workInt = clamp(roundTo5(base), 82, 110);
+      const workInt = stepEffort(base, 0, 90, 120);
+      const standInt = stepEffort(workInt, 1, 100, 120);
       const workSec = pick(rng, [120, 180]);
       const restSec = 90;
       const reps = clamp(
@@ -553,7 +597,7 @@ function buildBlock(
               countdown: cd,
             }),
             makeStep(
-              `Standing Torque ${clamp(workInt + 5, 88, 115)}% @65RPM Standing`,
+              `Standing Torque ${standInt}% @65RPM Standing`,
               workSec - Math.round(workSec * 0.65),
               { countdown: cd },
             ),
@@ -565,7 +609,7 @@ function buildBlock(
             }),
           ];
       steps.push(
-        makeStep('Spin Out 55% @90RPM Seated', restSec, {
+        makeStep('Spin Out 50% @90RPM Seated', restSec, {
           skipLast: true,
           countdown: cd,
         }),
@@ -580,7 +624,7 @@ function buildBlock(
     }
 
     case 'cadence_drills': {
-      const fastInt = clamp(roundTo5(base - 4), 78, 105);
+      const fastInt = stepEffort(base, 0, 90, 100);
       const highRpm = pick(rng, [100, 105, 110]);
       const fastSec = pick(rng, [60, 90]);
       const resetSec = 60;
@@ -597,7 +641,7 @@ function buildBlock(
           makeStep(`Fast Spin ${fastInt}% @${highRpm}RPM Seated`, fastSec, {
             countdown: cd,
           }),
-          makeStep('Smooth Reset 65% @80RPM Seated', resetSec, {
+          makeStep('Smooth Reset 70% @80RPM Seated', resetSec, {
             skipLast: true,
             countdown: cd,
           }),
@@ -607,8 +651,9 @@ function buildBlock(
     }
 
     case 'rolling_hills': {
-      const flatInt = clamp(roundTo5(base - 10), 75, 95);
-      const crestInt = clamp(roundTo5(base + 8), 90, 115);
+      const flatInt: AllowedEffort =
+        config.difficulty === 'EASY' ? 70 : 90;
+      const crestInt = stepEffort(base, 1, 100, 120);
       const standCrest = wantStanding(config.standing, rng, 0.85);
       const cycleSec = 240; // 2m tempo + 1m crest + 1m descent
       const reps = clamp(Math.round(safeBudget / cycleSec), 2, 4);
@@ -633,9 +678,13 @@ function buildBlock(
     }
 
     case 'progressive_build': {
-      const startInt = clamp(roundTo5(base - 15), 70, 95);
-      const stepDelta = 10;
-      const segments = 4;
+      const ladder: AllowedEffort[] =
+        config.difficulty === 'EASY'
+          ? [50, 70, 90, 100]
+          : config.difficulty === 'VERY_HARD'
+            ? [90, 100, 120, 130]
+            : [70, 90, 100, 120];
+      const segments = ladder.length;
       const segSec = clamp(
         Math.round(safeBudget / segments / 30) * 30,
         60,
@@ -644,7 +693,7 @@ function buildBlock(
       const standFinal = wantStanding(config.standing, rng, 0.55);
       const steps: StepNode[] = [];
       for (let i = 0; i < segments; i++) {
-        const pct = clamp(startInt + i * stepDelta, 70, 125);
+        const pct = ladder[i];
         const isLast = i === segments - 1;
         const stand = isLast && standFinal;
         const rpm = stand ? 78 : 85 + i * 4;
@@ -667,36 +716,69 @@ function buildBlock(
   }
 }
 
-/**
- * Scales explicit "%"" intensities inside active (non-warm-up/cool-down, non-recovery)
- * steps so the generated workout lands cleanly inside the requested DifficultyLevel band.
- */
-function scaleActiveIntensities(nodes: StepNode[], deltaPercent: number): StepNode[] {
-  const pctRe = /(\d+(?:\.\d+)?)\s*%/;
-  const recoveryRe = /recovery|easy|float|spin out|reset|descent|warm|cool/i;
+const PCT_RE = /(\d+(?:\.\d+)?)\s*%/;
+const RECOVERY_RE = /recovery|easy|float|spin out|reset|descent|warm|cool/i;
 
-  const mapNode = (node: StepNode): StepNode => {
-    if (node.kind === 'group') {
-      if (/warm|cool/i.test(node.name)) return node;
-      return {
-        ...node,
-        steps: node.steps.map(mapNode),
-      };
+function listAdjustableStepPaths(
+  nodes: StepNode[],
+  includeRecovery: boolean,
+): number[][] {
+  const paths: number[][] = [];
+  const walk = (list: StepNode[], prefix: number[]) => {
+    for (let i = 0; i < list.length; i++) {
+      const node = list[i];
+      if (node.kind === 'group') {
+        if (/warm|cool/i.test(node.name)) continue;
+        walk(node.steps, [...prefix, i]);
+      } else {
+        if (/warm|cool/i.test(node.label)) continue;
+        if (!includeRecovery && RECOVERY_RE.test(node.label)) continue;
+        if (PCT_RE.test(node.label)) {
+          paths.push([...prefix, i]);
+        }
+      }
     }
-    if (recoveryRe.test(node.label)) return node;
-    const match = pctRe.exec(node.label);
-    if (!match) return node;
-    const current = parseFloat(match[1]);
-    const next = clamp(Math.round(current + deltaPercent), 55, 140);
-    return {
-      ...node,
-      label: node.label.replace(pctRe, `${next}%`),
-    };
   };
-
-  return nodes.map(mapNode);
+  walk(nodes, []);
+  return paths;
 }
 
+function nudgeStepAtPath(
+  nodes: StepNode[],
+  path: number[],
+  direction: 1 | -1,
+  minEffort: AllowedEffort,
+  maxEffort: AllowedEffort,
+): { nextNodes: StepNode[]; changed: boolean } {
+  let changed = false;
+  const cloneAt = (list: StepNode[], depth: number): StepNode[] => {
+    const idx = path[depth];
+    return list.map((node, i) => {
+      if (i !== idx) return node;
+      if (depth < path.length - 1 && node.kind === 'group') {
+        return { ...node, steps: cloneAt(node.steps, depth + 1) };
+      }
+      if (node.kind === 'step') {
+        const match = PCT_RE.exec(node.label);
+        if (!match) return node;
+        const current = parseFloat(match[1]);
+        const nextVal = stepEffort(current, direction, minEffort, maxEffort);
+        if (nextVal !== current) {
+          changed = true;
+          return { ...node, label: node.label.replace(PCT_RE, `${nextVal}%`) };
+        }
+      }
+      return node;
+    });
+  };
+  const nextNodes = cloneAt(nodes, 0);
+  return { nextNodes, changed };
+}
+
+/**
+ * Calibrates active steps along the discrete ALLOWED_EFFORTS ladder
+ * (50%, 70%, 90%, 100%, 120%, 130%) until the routine lands inside the requested band.
+ */
 function calibrateRoutineDifficulty(
   routine: TimerRoutine,
   target: DifficultyLevel,
@@ -705,33 +787,71 @@ function calibrateRoutineDifficulty(
   let best = routine;
   let bestSummary = calculateTimerSummary(best);
 
-  for (let iter = 0; iter < 10; iter++) {
-    if (
-      bestSummary.activeDuration <= 0 ||
-      difficultyLevelOf(bestSummary.difficultyFactor) === target
-    ) {
-      return best;
-    }
-    const diff = band.ideal - bestSummary.difficultyFactor;
-    // Since factor scales quadratically with intensity, ~50 * diff gives a smooth step
-    const deltaPct = clamp(Math.round(diff * 45), -14, 14);
-    if (deltaPct === 0) break;
+  const passes: Array<{ includeRecovery: boolean; min: AllowedEffort; max: AllowedEffort }> = [
+    {
+      includeRecovery: false,
+      min: target === 'EASY' ? 50 : 70,
+      max: 130,
+    },
+    {
+      includeRecovery: true,
+      min: 50,
+      max: 130,
+    },
+  ];
 
-    const candidate: TimerRoutine = {
-      ...best,
-      steps: scaleActiveIntensities(best.steps, deltaPct),
-    };
-    const candSummary = calculateTimerSummary(candidate);
-    if (
-      Math.abs(candSummary.difficultyFactor - band.ideal) <
-      Math.abs(bestSummary.difficultyFactor - band.ideal)
-    ) {
-      best = candidate;
-      bestSummary = candSummary;
-    } else {
-      break;
+  for (const pass of passes) {
+    const paths = listAdjustableStepPaths(best.steps, pass.includeRecovery);
+    if (paths.length === 0) continue;
+
+    for (let iter = 0; iter < 24; iter++) {
+      if (
+        bestSummary.activeDuration <= 0 ||
+        difficultyLevelOf(bestSummary.difficultyFactor) === target
+      ) {
+        return best;
+      }
+
+      const direction: 1 | -1 =
+        bestSummary.difficultyFactor < band.ideal ? 1 : -1;
+
+      let bestCand: TimerRoutine | null = null;
+      let bestCandSummary = bestSummary;
+      let bestDist = Math.abs(bestSummary.difficultyFactor - band.ideal);
+
+      for (const path of paths) {
+        const { nextNodes, changed } = nudgeStepAtPath(
+          best.steps,
+          path,
+          direction,
+          pass.min,
+          pass.max,
+        );
+        if (!changed) continue;
+        const candidate: TimerRoutine = { ...best, steps: nextNodes };
+        const candSummary = calculateTimerSummary(candidate);
+        const inBand = difficultyLevelOf(candSummary.difficultyFactor) === target;
+        const dist = Math.abs(candSummary.difficultyFactor - band.ideal);
+        const bestInBand =
+          bestCand !== null &&
+          difficultyLevelOf(bestCandSummary.difficultyFactor) === target;
+
+        if (
+          (inBand && !bestInBand) ||
+          (inBand === bestInBand && dist < bestDist)
+        ) {
+          bestCand = candidate;
+          bestCandSummary = candSummary;
+          bestDist = dist;
+        }
+      }
+
+      if (!bestCand) break;
+      best = bestCand;
+      bestSummary = bestCandSummary;
     }
   }
+
   return best;
 }
 
@@ -844,9 +964,10 @@ export function generateWorkoutRoutine(config: GeneratorConfig): TimerRoutine {
   const gapSec = mainBudgetSec - mainUsedSec;
   if (gapSec >= 120) {
     // Add a short punchy finisher block matching the requested intensity
-    const finisherInt = clamp(
-      roundTo5(baseIntensityForDifficulty(config.difficulty) + 5),
-      80,
+    const finisherInt = stepEffort(
+      baseIntensityForDifficulty(config.difficulty),
+      config.difficulty === 'EASY' ? 0 : 1,
+      90,
       120,
     );
     const standFin = wantStanding(config.standing, rng, 0.6);

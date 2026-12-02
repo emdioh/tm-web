@@ -4,6 +4,7 @@ import { exportToYaml, parseRoutinesText } from '../src/core/parsers';
 import { calculateTimerSummary } from '../src/core/summaryCalculator';
 import type { DifficultyLevel } from '../src/core/types';
 import {
+  ALLOWED_EFFORTS,
   generateWorkoutRoutine,
   WORKOUT_STYLES,
 } from '../src/core/workoutGenerator';
@@ -77,6 +78,37 @@ describe('generateWorkoutRoutine', () => {
       expect(summary.difficultyLevel).toBe(level);
       // Warmup + multiple distinct main blocks + cooldown
       expect(routine.steps.length).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it('only emits percentages from the allowed effort set (50, 70, 90, 100, 120, 130)', () => {
+    const allowed = new Set<number>(ALLOWED_EFFORTS);
+    const levels: DifficultyLevel[] = ['EASY', 'MODERATE', 'HARD', 'VERY_HARD'];
+    const pctRe = /(\d+(?:\.\d+)?)\s*%/g;
+
+    for (const style of WORKOUT_STYLES) {
+      for (const difficulty of levels) {
+        const routine = generateWorkoutRoutine({
+          durationMinutes: 40,
+          difficulty,
+          styles: [style.id],
+          standing: 'some',
+          warmupMinutes: 5,
+          cooldownMinutes: 5,
+          seed: 99,
+        });
+        for (const step of flattenTimer(routine)) {
+          let match: RegExpExecArray | null;
+          pctRe.lastIndex = 0;
+          while ((match = pctRe.exec(step.label)) !== null) {
+            const val = parseFloat(match[1]);
+            expect(
+              allowed.has(val),
+              `Unexpected effort ${val}% in "${step.label}" (${style.id}/${difficulty})`,
+            ).toBe(true);
+          }
+        }
+      }
     }
   });
 
