@@ -13,7 +13,7 @@ export interface RunnerViewCallbacks {
   onToggleMute?: () => void;
   onExit?: () => void;
   onCastCurrent?: () => void;
-  onSaveRoutine?: () => void;
+  onSaveRoutine?: () => Promise<boolean> | boolean | void;
 }
 
 export interface RunnerViewOptions {
@@ -572,9 +572,14 @@ export class RunnerView {
           else if (action === 'exit') cb.onExit?.();
           else if (action === 'cast') cb.onCastCurrent?.();
           else if (action === 'save') {
-            cb.onSaveRoutine?.();
-            btn.textContent = '✓ Saved';
-            (btn as HTMLButtonElement).disabled = true;
+            this.clearAutoHideTimer();
+            Promise.resolve(cb.onSaveRoutine?.()).then((saved) => {
+              if (saved) {
+                btn.textContent = '✓ Saved';
+                (btn as HTMLButtonElement).disabled = true;
+              }
+              this.revealControls();
+            });
           } else if (action === 'fullscreen') this.toggleFullscreen();
           return;
         }

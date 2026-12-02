@@ -40,6 +40,7 @@ import { openGeneratorModal } from './generatorModal';
 import { openImportModal } from './importModal';
 import { renderWorkoutProfileSvg } from './profileChart';
 import { RunnerView } from './runnerView';
+import { openSaveRoutineModal } from './saveRoutineModal';
 import { openSettingsModal } from './settingsModal';
 
 function escapeHtml(text: string): string {
@@ -193,11 +194,20 @@ export class AppController {
     );
   }
 
-  private saveGeneratedRoutine(routine: TimerRoutine): void {
-    const incoming: StoredLibrary = {
-      folders: [{ id: 999, name: 'Generated' }],
-      routines: [{ ...routine, folderId: 999 }],
-    };
+  private saveGeneratedRoutine(
+    routine: TimerRoutine,
+    folderName = 'Generated',
+  ): boolean {
+    const cleanFolder = folderName.trim();
+    const incoming: StoredLibrary = cleanFolder
+      ? {
+          folders: [{ id: 999, name: cleanFolder }],
+          routines: [{ ...routine, folderId: 999 }],
+        }
+      : {
+          folders: [],
+          routines: [{ ...routine, folderId: FOLDER_DEFAULT }],
+        };
     const res = mergeIntoLibrary(this.library, incoming, 'merge');
     this.library = res.library;
     if (!this.activeRunnerView) {
@@ -205,9 +215,10 @@ export class AppController {
     }
     this.showToast(
       res.saved.ok
-        ? `Saved "${routine.name}" to Generated`
+        ? `Saved "${routine.name}"${cleanFolder ? ` to ${cleanFolder}` : ''}`
         : `Could not save: ${res.saved.error}`,
     );
+    return res.saved.ok;
   }
 
   private startLocalRunner(routine: TimerRoutine, isQuickRide = false): void {
@@ -257,8 +268,18 @@ export class AppController {
           saveSettings(this.settings);
           view?.setMuted(this.settings.muted);
         },
-        onSaveRoutine: () => {
-          this.saveGeneratedRoutine(routine);
+        onSaveRoutine: async () => {
+          const picked = await openSaveRoutineModal(
+            engine.getRoutine()?.name ?? routine.name,
+            this.library.folders,
+          );
+          if (!picked) return false;
+          const renamed: TimerRoutine = { ...routine, name: picked.name };
+          const saved = this.saveGeneratedRoutine(renamed, picked.folderName);
+          if (saved) {
+            engine.renameRoutine(picked.name);
+          }
+          return saved;
         },
         onCastCurrent: async () => {
           engine.pause();

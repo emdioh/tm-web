@@ -132,6 +132,14 @@ export class TimerEngine {
     return this.routine;
   }
 
+  renameRoutine(name: string): void {
+    if (!this.routine) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    this.routine = { ...this.routine, name: trimmed };
+    this.emitState();
+  }
+
   getSteps(): FlattenedStep[] {
     return this.steps;
   }
