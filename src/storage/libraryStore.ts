@@ -263,6 +263,66 @@ export function renameRoutineInLibrary(
   return { library: nextLib, saved };
 }
 
+export function updateRoutineInLibrary(
+  current: StoredLibrary,
+  routineId: string,
+  updated: TimerRoutine,
+  folderName?: string,
+): { library: StoredLibrary; saved: SaveResult } {
+  const cleanName = updated.name.trim();
+  if (!cleanName) {
+    return {
+      library: current,
+      saved: { ok: false, error: 'Routine name cannot be empty.' },
+    };
+  }
+
+  const folders = current.folders.map((f) => ({ ...f }));
+  let targetFolderId = updated.folderId;
+
+  if (folderName !== undefined) {
+    const cleanFolder = folderName.trim();
+    if (!cleanFolder) {
+      targetFolderId = FOLDER_DEFAULT;
+    } else {
+      const existing = folders.find(
+        (f) => f.name.toLowerCase() === cleanFolder.toLowerCase(),
+      );
+      if (existing) {
+        targetFolderId = existing.id;
+      } else {
+        const nextId = folders.reduce((m, f) => Math.max(m, f.id), 10) + 1;
+        folders.push({ id: nextId, name: cleanFolder });
+        targetFolderId = nextId;
+      }
+    }
+  }
+
+  let replaced = false;
+  const routines = current.routines.map((r) => {
+    if (r.id !== routineId) return r;
+    replaced = true;
+    return {
+      ...updated,
+      id: routineId,
+      name: cleanName,
+      folderId: targetFolderId,
+    };
+  });
+
+  if (!replaced) {
+    routines.push({
+      ...updated,
+      name: cleanName,
+      folderId: targetFolderId,
+    });
+  }
+
+  const nextLib: StoredLibrary = { routines, folders };
+  const saved = saveLibrary(nextLib);
+  return { library: nextLib, saved };
+}
+
 /**
  * Loads routines from a remote HTTP(S) URL.
  * Supports direct JSON/YAML routine files as well as a manifest `{ sources: ["..."] }`.

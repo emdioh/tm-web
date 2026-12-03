@@ -6,6 +6,7 @@ import {
   loadLibrary,
   mergeIntoLibrary,
   renameRoutineInLibrary,
+  updateRoutineInLibrary,
 } from '../src/storage/libraryStore';
 
 function createMemoryStorage(): Storage {
@@ -84,10 +85,32 @@ steps:
       afterRename.folders.find((f) => f.id === moved?.folderId)?.name,
     ).toBe('Favorites');
 
-    // Deleting persists across reload
-    deleteRoutineFromLibrary(renamed.library, found!.id);
+    // Full in-place update (steps + name + folder) persists across reload
+    const editedSteps = parseRoutinesText(`
+name: Alpe du Zwift v2
+steps:
+  - 3m Warm-up 50%
+  - 12m 100% @80RPM Seated
+`).routines[0];
+    const updatedInPlace = updateRoutineInLibrary(
+      afterRename,
+      found!.id,
+      editedSteps,
+      'Climbs',
+    );
+    expect(updatedInPlace.saved.ok).toBe(true);
+    const afterUpdate = loadLibrary();
+    const reloadedEdited = afterUpdate.routines.find((r) => r.id === found!.id);
+    expect(reloadedEdited?.name).toBe('Alpe du Zwift v2');
+    expect(reloadedEdited?.steps).toHaveLength(2);
     expect(
-      loadLibrary().routines.find((r) => r.name === 'Alpe du Zwift Sim'),
+      afterUpdate.folders.find((f) => f.id === reloadedEdited?.folderId)?.name,
+    ).toBe('Climbs');
+
+    // Deleting persists across reload
+    deleteRoutineFromLibrary(updatedInPlace.library, found!.id);
+    expect(
+      loadLibrary().routines.find((r) => r.name === 'Alpe du Zwift v2'),
     ).toBeUndefined();
 
     // Clearing persists as empty rather than re-seeding starters

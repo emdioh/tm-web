@@ -31,12 +31,13 @@ import {
   loadLibrary,
   loadSettings,
   mergeIntoLibrary,
-  renameRoutineInLibrary,
   saveSettings,
   STARTER_ROUTINES_YAML,
+  updateRoutineInLibrary,
   type ImportMode,
   type StoredLibrary,
 } from '../storage/libraryStore';
+import { openEditRoutineModal } from './editRoutineModal';
 import { openExportModal } from './exportModal';
 import { openGeneratorModal } from './generatorModal';
 import { openImportModal } from './importModal';
@@ -440,7 +441,7 @@ export class AppController {
                   <div class="routine-actions">
                     <button class="btn btn-primary" data-action="run" data-id="${escapeHtml(routine.id)}">▶ Start</button>
                     <button class="btn btn-cast" data-action="cast-routine" data-id="${escapeHtml(routine.id)}" title="Send to Chromecast">📺 Cast</button>
-                    <button class="btn btn-sm" data-action="rename" data-id="${escapeHtml(routine.id)}" title="Rename routine or change folder">✎</button>
+                    <button class="btn btn-sm" data-action="edit" data-id="${escapeHtml(routine.id)}" title="Edit routine (name, steps, quick tweaks)">✎</button>
                     <button class="btn btn-sm" data-action="export-one" data-id="${escapeHtml(routine.id)}" title="Export routine (YAML / JSON)">⬇</button>
                     <button class="btn btn-sm" data-action="toggle-steps" data-id="${escapeHtml(routine.id)}" title="Preview steps">${isExpanded ? 'Hide' : 'Steps'}</button>
                     <button class="btn btn-sm" data-action="open-tv-link" data-id="${escapeHtml(routine.id)}" title="Open standalone TV link">TV</button>
@@ -755,30 +756,27 @@ export class AppController {
             window.open(url, '_blank');
           }
           break;
-        case 'rename':
+        case 'edit':
           if (routine) {
-            const currentFolder =
-              this.library.folders.find((f) => f.id === routine.folderId)?.name ?? '';
-            void openSaveRoutineModal(
-              routine.name,
-              this.library.folders,
-              currentFolder,
-              { title: '✎ Edit Routine', submitLabel: 'Save Changes' },
-            ).then((picked) => {
-              if (!picked) return;
-              const res = renameRoutineInLibrary(
-                this.library,
-                routine.id,
-                picked.name,
-                picked.folderName,
-              );
-              this.library = res.library;
-              this.renderLibrary();
-              this.showToast(
-                res.saved.ok
-                  ? `Renamed to "${picked.name}"`
-                  : `Could not save: ${res.saved.error}`,
-              );
+            openEditRoutineModal(routine, this.library.folders, {
+              onSave: (updated, folderName) => {
+                const res = updateRoutineInLibrary(
+                  this.library,
+                  routine.id,
+                  updated,
+                  folderName,
+                );
+                this.library = res.library;
+                this.renderLibrary();
+                this.showToast(
+                  res.saved.ok
+                    ? `Saved "${updated.name}"`
+                    : `Could not save: ${res.saved.error}`,
+                );
+              },
+              onSaveAsCopy: (copy, folderName) => {
+                this.saveGeneratedRoutine(copy, folderName);
+              },
             });
           }
           break;
