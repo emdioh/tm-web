@@ -22,6 +22,7 @@ export interface CastSenderState {
   status: CastSenderStatus;
   mode: CastConnectionMode;
   deviceName: string | null;
+  activeRoutine: TimerRoutine | null;
   remoteState: CastReceiverStateMessage | null;
   error: string | null;
 }
@@ -83,6 +84,7 @@ export class CastSenderController {
     status: 'loading',
     mode: 'none',
     deviceName: null,
+    activeRoutine: null,
     remoteState: null,
     error: null,
   };
@@ -228,14 +230,20 @@ export class CastSenderController {
     const g = window as unknown as GlobalCast;
     const session = g.cast?.framework?.CastContext.getInstance().getCurrentSession();
     if (session) {
-      session.endSession(true);
+      try {
+        session.endSession(true);
+      } catch {
+        // Ignore if session already closed
+      }
     }
     this.stopKeepAlive();
     this.attachedSession = null;
     this.updateState({
       status: this.sdkLoaded ? 'ready' : this.state.status,
       deviceName: null,
+      activeRoutine: null,
       remoteState: null,
+      error: null,
     });
   }
 
@@ -258,31 +266,56 @@ export class CastSenderController {
     if (!session) return false;
 
     if (mode === 'dashcast') {
-      const tvUrl = buildTvHashUrl({
-        routine,
-        autoStart,
-        defaultCountdownSeconds: this.settings.defaultCountdownSeconds,
-        defaultStepBeep: this.settings.defaultStepBeep,
-      });
-      try {
-        await session.sendMessage(DASHCAST_NAMESPACE, {
+      const sendToDashCast = async (targetSession: CastSessionLike) => {
+        const tvUrl = buildTvHashUrl(
+          {
+            routine,
+            autoStart,
+            defaultCountdownSeconds: this.settings.defaultCountdownSeconds,
+            defaultStepBeep: this.settings.defaultStepBeep,
+          },
+          true,
+        );
+        // Use force: false so DashCast stays alive around our iframe and can
+        // accept new routines, restarts, and clean Stop Casting commands.
+        await targetSession.sendMessage(DASHCAST_NAMESPACE, {
           url: tvUrl,
-          force: true,
+          force: false,
           reload: false,
         });
-        this.updateState({ error: null });
+      };
+
+      try {
+        await sendToDashCast(session);
+        this.updateState({ activeRoutine: routine, error: null });
         return true;
-      } catch (err) {
-        this.updateState({
-          error: `DashCast send failed: ${err instanceof Error ? err.message : String(err)}`,
-        });
-        return false;
+      } catch {
+        // Session may have gone stale; cleanly reset and reconnect once
+        try {
+          session.endSession(true);
+        } catch {
+          // Ignore
+        }
+        const reconnected = await this.connect();
+        if (!reconnected) return false;
+        const freshSession = g.cast?.framework?.CastContext.getInstance().getCurrentSession();
+        if (!freshSession) return false;
+        try {
+          await sendToDashCast(freshSession);
+          this.updateState({ activeRoutine: routine, error: null });
+          return true;
+        } catch (err) {
+          this.updateState({
+            error: `DashCast send failed: ${err instanceof Error ? err.message : String(err)}`,
+          });
+          return false;
+        }
       }
     }
 
     // Custom Web Receiver mode (full two-way control)
     this.attachSessionListeners(session);
-    return this.sendCommand({
+    const ok = await this.sendCommand({
       type: 'LOAD_ROUTINE',
       routine,
       autoStart,
@@ -291,6 +324,10 @@ export class CastSenderController {
       muted: this.settings.muted,
       volume: this.settings.volume,
     });
+    if (ok) {
+      this.updateState({ activeRoutine: routine });
+    }
+    return ok;
   }
 
   async sendCommand(command: CastCommand): Promise<boolean> {
@@ -373,6 +410,7 @@ export class CastSenderController {
         status: 'ready',
         mode: this.getActiveMode(),
         deviceName: null,
+        activeRoutine: null,
         remoteState: null,
       });
     }

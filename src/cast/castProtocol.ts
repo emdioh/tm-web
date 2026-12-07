@@ -83,8 +83,12 @@ export function decodeTvPayload(encoded: string): TvHashPayload | null {
   }
 }
 
-export function buildTvHashUrl(payload: TvHashPayload): string {
+export function buildTvHashUrl(
+  payload: TvHashPayload,
+  cacheBust = false,
+): string {
   const encoded = encodeTvPayload(payload);
   const base = `${window.location.origin}${window.location.pathname}`;
-  return `${base}#tv=${encoded}`;
+  const qs = cacheBust ? `?cast=${Date.now()}` : '';
+  return `${base}${qs}#tv=${encoded}`;
 }

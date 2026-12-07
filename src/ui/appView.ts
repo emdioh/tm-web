@@ -538,10 +538,41 @@ export class AppController {
   }
 
   private renderRemoteBar(): string {
-    if (
-      this.castState.status !== 'connected' ||
-      this.cast.getActiveMode() !== 'custom'
-    ) {
+    if (this.castState.status !== 'connected') {
+      return '';
+    }
+
+    const mode = this.cast.getActiveMode();
+    if (mode === 'dashcast') {
+      const active = this.castState.activeRoutine;
+      const titleText = active
+        ? active.name
+        : 'Connected — tap 📺 Cast on any routine';
+      const subText = active
+        ? 'Tap 📺 Cast on another routine to switch on TV'
+        : 'DashCast ready';
+      return `
+        <div class="remote-bar">
+          <div class="remote-inner">
+            <div class="remote-meta">
+              <span class="remote-device">Casting to ${escapeHtml(this.castState.deviceName ?? 'Chromecast')}</span>
+              <span class="remote-step">${escapeHtml(titleText)}</span>
+              <span class="hint">${escapeHtml(subText)}</span>
+            </div>
+            <div class="remote-controls">
+              ${
+                active
+                  ? `<button class="btn btn-sm" data-remote="restart-dashcast">↻ Restart on TV</button>`
+                  : ''
+              }
+              <button class="btn btn-sm btn-danger" data-remote="disconnect">⏹ Stop Casting</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    if (mode !== 'custom') {
       return '';
     }
     const remote = this.castState.remoteState;
@@ -643,6 +674,10 @@ export class AppController {
             muted: nextMuted,
             volume: this.settings.volume,
           });
+        } else if (cmd === 'restart-dashcast') {
+          if (this.castState.activeRoutine) {
+            void this.castRoutine(this.castState.activeRoutine);
+          }
         } else if (cmd === 'disconnect') {
           this.cast.disconnect();
         }

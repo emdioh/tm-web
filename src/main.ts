@@ -76,13 +76,27 @@ function boot(): void {
                 view?.setMuted(sound.isMuted());
               },
               onExit: () => {
+                window.removeEventListener('hashchange', onHashChange);
                 engine.destroy();
                 view?.destroy();
-                window.location.hash = '';
+                window.history.replaceState(null, '', window.location.pathname);
                 new AppController(root);
               },
             },
       });
+
+      const onHashChange = () => {
+        if (!window.location.hash.startsWith('#tv=')) return;
+        const nextPayload = decodeTvPayload(window.location.hash.slice(4));
+        if (!nextPayload) return;
+        engine.updateDefaults({
+          defaultCountdownSeconds: nextPayload.defaultCountdownSeconds ?? 3,
+          defaultStepBeep: nextPayload.defaultStepBeep ?? true,
+        });
+        sound.unlock();
+        engine.load(nextPayload.routine, nextPayload.autoStart ?? true);
+      };
+      window.addEventListener('hashchange', onHashChange);
 
       sound.unlock();
       engine.load(payload.routine, payload.autoStart ?? true);
