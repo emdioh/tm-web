@@ -1,4 +1,4 @@
-import type { RunnerSnapshot } from '../core/timerEngine';
+import type { RunnerSnapshot, RunnerStatus } from '../core/timerEngine';
 import type { TimerRoutine } from '../core/types';
 
 export const CUSTOM_CAST_NAMESPACE = 'urn:x-cast:dev.tmweb.timer';
@@ -14,6 +14,9 @@ export type CastCommand =
       defaultStepBeep: boolean;
       muted: boolean;
       volume: number;
+      stepIndex?: number;
+      stepRemainingMs?: number;
+      status?: RunnerStatus;
     }
   | { type: 'PLAY' }
   | { type: 'PAUSE' }
@@ -21,6 +24,8 @@ export type CastCommand =
   | { type: 'CONTINUE' }
   | { type: 'NEXT' }
   | { type: 'PREV' }
+  | { type: 'NEXT_GROUP' }
+  | { type: 'PREV_GROUP' }
   | { type: 'JUMP'; stepIndex: number }
   | { type: 'ADD_TIME'; deltaMs: number }
   | { type: 'RESTART'; autoStart: boolean }
@@ -39,6 +44,11 @@ export interface TvHashPayload {
   autoStart?: boolean;
   defaultCountdownSeconds?: number;
   defaultStepBeep?: boolean;
+  stepIndex?: number;
+  stepRemainingMs?: number;
+  status?: RunnerStatus;
+  muted?: boolean;
+  seq?: number;
 }
 
 function bytesToBase64Url(bytes: Uint8Array): string {
@@ -85,10 +95,15 @@ export function decodeTvPayload(encoded: string): TvHashPayload | null {
 
 export function buildTvHashUrl(
   payload: TvHashPayload,
-  cacheBust = false,
+  sessionTag?: string | boolean,
 ): string {
   const encoded = encodeTvPayload(payload);
   const base = `${window.location.origin}${window.location.pathname}`;
-  const qs = cacheBust ? `?cast=${Date.now()}` : '';
+  const qs =
+    typeof sessionTag === 'string' && sessionTag
+      ? `?cast=${encodeURIComponent(sessionTag)}`
+      : sessionTag === true
+        ? `?cast=${Date.now()}`
+        : '';
   return `${base}${qs}#tv=${encoded}`;
 }

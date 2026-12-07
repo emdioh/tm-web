@@ -517,6 +517,17 @@ button {
   flex-shrink: 0;
 }
 
+.runner-cast-pill {
+  font-size: clamp(12px, min(1.8vw, 3vh), 22px);
+  font-weight: 700;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
+  white-space: nowrap;
+}
+
 .runner-total-pill {
   font-family: var(--font-mono);
   font-size: clamp(12px, min(1.8vw, 3vh), 24px);

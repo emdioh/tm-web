@@ -1,3 +1,5 @@
+import { TimerEngine, type RunnerStatus } from '../core/timerEngine';
+import type { AppSettings, TimerRoutine } from '../core/types';
 import {
   buildTvHashUrl,
   CUSTOM_CAST_NAMESPACE,
@@ -6,7 +8,6 @@ import {
   type CastCommand,
   type CastReceiverStateMessage,
 } from './castProtocol';
-import type { AppSettings, TimerRoutine } from '../core/types';
 
 export type CastConnectionMode = 'none' | 'custom' | 'dashcast';
 
@@ -25,6 +26,12 @@ export interface CastSenderState {
   activeRoutine: TimerRoutine | null;
   remoteState: CastReceiverStateMessage | null;
   error: string | null;
+}
+
+export interface CastStartPosition {
+  stepIndex?: number;
+  stepRemainingMs?: number;
+  status?: RunnerStatus;
 }
 
 // Minimal ambient typings for Google Cast Web Sender SDK
@@ -95,8 +102,15 @@ export class CastSenderController {
   private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
   private attachedSession: CastSessionLike | null = null;
 
+  // DashCast local mirrored timer so phone shows the full live timer & controls TV via #tv=...
+  private dashEngine: TimerEngine | null = null;
+  private dashSessionTag = '';
+  private dashSeq = 0;
+  private dashMuted = false;
+
   constructor(settings: AppSettings) {
     this.settings = settings;
+    this.dashMuted = settings.muted;
   }
 
   subscribe(listener: (state: CastSenderState) => void): () => void {
@@ -165,7 +179,8 @@ export class CastSenderController {
         this.updateState({
           status: 'unavailable',
           mode: this.getActiveMode(),
-          error: 'Google Cast SDK is not available in this browser (use Chrome on Android or Desktop).',
+          error:
+            'Google Cast SDK is not available in this browser (use Chrome on Android or Desktop).',
         });
       }
     };
@@ -184,13 +199,13 @@ export class CastSenderController {
       document.head.appendChild(script);
     }
 
-    // Fallback timeout in case browser silently ignores cast_sender.js (e.g. Firefox/Safari)
     setTimeout(() => {
       if (!this.sdkLoaded && this.state.status === 'loading') {
         this.updateState({
           status: 'unavailable',
           mode: this.getActiveMode(),
-          error: 'Google Cast requires Chrome (Android or Desktop). Use TV Mode for Tab/Screen Cast.',
+          error:
+            'Google Cast requires Chrome (Android or Desktop). Use TV Mode for Tab/Screen Cast.',
         });
       }
     }, 5000);
@@ -237,6 +252,7 @@ export class CastSenderController {
       }
     }
     this.stopKeepAlive();
+    this.stopDashEngine();
     this.attachedSession = null;
     this.updateState({
       status: this.sdkLoaded ? 'ready' : this.state.status,
@@ -247,7 +263,11 @@ export class CastSenderController {
     });
   }
 
-  async castRoutine(routine: TimerRoutine, autoStart = true): Promise<boolean> {
+  async castRoutine(
+    routine: TimerRoutine,
+    autoStart = true,
+    startPos?: CastStartPosition,
+  ): Promise<boolean> {
     const mode = this.getActiveMode();
     if (mode === 'none') {
       this.updateState({
@@ -266,51 +286,21 @@ export class CastSenderController {
     if (!session) return false;
 
     if (mode === 'dashcast') {
-      const sendToDashCast = async (targetSession: CastSessionLike) => {
-        const tvUrl = buildTvHashUrl(
-          {
-            routine,
-            autoStart,
-            defaultCountdownSeconds: this.settings.defaultCountdownSeconds,
-            defaultStepBeep: this.settings.defaultStepBeep,
-          },
-          true,
-        );
-        // Use force: false so DashCast stays alive around our iframe and can
-        // accept new routines, restarts, and clean Stop Casting commands.
-        await targetSession.sendMessage(DASHCAST_NAMESPACE, {
-          url: tvUrl,
-          force: false,
-          reload: false,
-        });
-      };
-
-      try {
-        await sendToDashCast(session);
-        this.updateState({ activeRoutine: routine, error: null });
-        return true;
-      } catch {
-        // Session may have gone stale; cleanly reset and reconnect once
-        try {
-          session.endSession(true);
-        } catch {
-          // Ignore
-        }
-        const reconnected = await this.connect();
-        if (!reconnected) return false;
-        const freshSession = g.cast?.framework?.CastContext.getInstance().getCurrentSession();
-        if (!freshSession) return false;
-        try {
-          await sendToDashCast(freshSession);
-          this.updateState({ activeRoutine: routine, error: null });
-          return true;
-        } catch (err) {
-          this.updateState({
-            error: `DashCast send failed: ${err instanceof Error ? err.message : String(err)}`,
-          });
-          return false;
-        }
+      if (!this.dashSessionTag) {
+        this.dashSessionTag = Date.now().toString(36);
       }
+      this.dashMuted = this.settings.muted;
+      this.startDashEngine(routine, autoStart, startPos);
+      const sent = await this.pushDashCastState(session);
+      if (!sent) {
+        this.stopDashEngine();
+        return false;
+      }
+      this.updateState({
+        activeRoutine: routine,
+        error: null,
+      });
+      return true;
     }
 
     // Custom Web Receiver mode (full two-way control)
@@ -323,6 +313,9 @@ export class CastSenderController {
       defaultStepBeep: this.settings.defaultStepBeep,
       muted: this.settings.muted,
       volume: this.settings.volume,
+      stepIndex: startPos?.stepIndex,
+      stepRemainingMs: startPos?.stepRemainingMs,
+      status: startPos?.status,
     });
     if (ok) {
       this.updateState({ activeRoutine: routine });
@@ -331,10 +324,59 @@ export class CastSenderController {
   }
 
   async sendCommand(command: CastCommand): Promise<boolean> {
-    if (this.getActiveMode() !== 'custom') return false;
+    const mode = this.getActiveMode();
     const g = window as unknown as GlobalCast;
     const session = g.cast?.framework?.CastContext.getInstance().getCurrentSession();
     if (!session) return false;
+
+    if (mode === 'dashcast') {
+      if (!this.dashEngine) return false;
+      switch (command.type) {
+        case 'PLAY':
+          this.dashEngine.start();
+          break;
+        case 'PAUSE':
+          this.dashEngine.pause();
+          break;
+        case 'TOGGLE':
+          this.dashEngine.togglePlayPause();
+          break;
+        case 'CONTINUE':
+          this.dashEngine.continueFromHalt();
+          break;
+        case 'NEXT':
+          this.dashEngine.nextStep();
+          break;
+        case 'PREV':
+          this.dashEngine.prevStep();
+          break;
+        case 'NEXT_GROUP':
+          this.dashEngine.nextGroup();
+          break;
+        case 'PREV_GROUP':
+          this.dashEngine.prevGroup();
+          break;
+        case 'JUMP':
+          this.dashEngine.jumpToStep(command.stepIndex);
+          break;
+        case 'ADD_TIME':
+          this.dashEngine.addTime(command.deltaMs);
+          break;
+        case 'RESTART':
+          this.dashEngine.restart(command.autoStart);
+          break;
+        case 'SET_AUDIO':
+          this.dashMuted = command.muted;
+          break;
+        case 'PING':
+        case 'LOAD_ROUTINE':
+          return true;
+      }
+      this.emitDashRemoteState();
+      return this.pushDashCastState(session);
+    }
+
+    if (mode !== 'custom') return false;
     try {
       await session.sendMessage(CUSTOM_CAST_NAMESPACE, command);
       return true;
@@ -343,6 +385,106 @@ export class CastSenderController {
         error: `Cast command failed: ${err instanceof Error ? err.message : String(err)}`,
       });
       return false;
+    }
+  }
+
+  private startDashEngine(
+    routine: TimerRoutine,
+    autoStart: boolean,
+    startPos?: CastStartPosition,
+  ): void {
+    this.stopDashEngine();
+    this.dashEngine = new TimerEngine({
+      defaultCountdownSeconds: this.settings.defaultCountdownSeconds,
+      defaultStepBeep: this.settings.defaultStepBeep,
+      onStateChange: () => {
+        this.emitDashRemoteState();
+      },
+    });
+    if (
+      startPos &&
+      (startPos.stepIndex !== undefined || startPos.stepRemainingMs !== undefined)
+    ) {
+      this.dashEngine.loadAtState(routine, {
+        stepIndex: startPos.stepIndex,
+        stepRemainingMs: startPos.stepRemainingMs,
+        status: startPos.status ?? (autoStart ? 'running' : 'paused'),
+      });
+    } else {
+      this.dashEngine.load(routine, autoStart);
+    }
+  }
+
+  private stopDashEngine(): void {
+    this.dashEngine?.destroy();
+    this.dashEngine = null;
+    this.dashSessionTag = '';
+  }
+
+  private emitDashRemoteState(): void {
+    if (!this.dashEngine) return;
+    const remoteState: CastReceiverStateMessage = {
+      type: 'STATE',
+      snapshot: this.dashEngine.getSnapshot(),
+      muted: this.dashMuted,
+      volume: this.settings.volume,
+    };
+    this.updateState({ remoteState });
+  }
+
+  private async pushDashCastState(session: CastSessionLike): Promise<boolean> {
+    const routine = this.dashEngine?.getRoutine();
+    if (!routine || !this.dashEngine) return false;
+    const snap = this.dashEngine.getSnapshot();
+    this.dashSeq += 1;
+
+    const sendWithSession = async (targetSession: CastSessionLike) => {
+      const tvUrl = buildTvHashUrl(
+        {
+          routine,
+          autoStart: snap.status === 'running',
+          defaultCountdownSeconds: this.settings.defaultCountdownSeconds,
+          defaultStepBeep: this.settings.defaultStepBeep,
+          stepIndex: snap.stepIndex,
+          stepRemainingMs: Math.round(snap.stepRemainingMs),
+          status: snap.status,
+          muted: this.dashMuted,
+          seq: this.dashSeq,
+        },
+        this.dashSessionTag || Date.now().toString(36),
+      );
+      await targetSession.sendMessage(DASHCAST_NAMESPACE, {
+        url: tvUrl,
+        force: false,
+        reload: false,
+      });
+    };
+
+    try {
+      await sendWithSession(session);
+      return true;
+    } catch {
+      // Session went stale; reconnect once cleanly
+      const g = window as unknown as GlobalCast;
+      try {
+        session.endSession(true);
+      } catch {
+        // Ignore
+      }
+      const reconnected = await this.connect();
+      if (!reconnected) return false;
+      const freshSession = g.cast?.framework?.CastContext.getInstance().getCurrentSession();
+      if (!freshSession) return false;
+      this.dashSessionTag = Date.now().toString(36);
+      try {
+        await sendWithSession(freshSession);
+        return true;
+      } catch (err) {
+        this.updateState({
+          error: `DashCast send failed: ${err instanceof Error ? err.message : String(err)}`,
+        });
+        return false;
+      }
     }
   }
 
@@ -405,6 +547,7 @@ export class CastSenderController {
       });
     } else {
       this.stopKeepAlive();
+      this.stopDashEngine();
       this.attachedSession = null;
       this.updateState({
         status: 'ready',
@@ -421,7 +564,9 @@ export class CastSenderController {
     this.attachedSession = session;
     session.addMessageListener(CUSTOM_CAST_NAMESPACE, (_ns, raw) => {
       try {
-        const parsed = (typeof raw === 'string' ? JSON.parse(raw) : raw) as CastReceiverStateMessage;
+        const parsed = (
+          typeof raw === 'string' ? JSON.parse(raw) : raw
+        ) as CastReceiverStateMessage;
         if (parsed && parsed.type === 'STATE') {
           this.updateState({ remoteState: parsed });
         }

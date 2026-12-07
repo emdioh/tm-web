@@ -97,7 +97,15 @@ export function startCastReceiver(callbacks: ReceiverCallbacks): void {
           defaultCountdownSeconds: cmd.defaultCountdownSeconds,
           defaultStepBeep: cmd.defaultStepBeep,
         });
-        engine.load(cmd.routine, cmd.autoStart);
+        if (cmd.stepIndex !== undefined || cmd.stepRemainingMs !== undefined) {
+          engine.loadAtState(cmd.routine, {
+            stepIndex: cmd.stepIndex,
+            stepRemainingMs: cmd.stepRemainingMs,
+            status: cmd.status ?? (cmd.autoStart ? 'running' : 'paused'),
+          });
+        } else {
+          engine.load(cmd.routine, cmd.autoStart);
+        }
         broadcastState(engine.getSnapshot(), true);
         break;
       case 'PLAY':
@@ -117,6 +125,12 @@ export function startCastReceiver(callbacks: ReceiverCallbacks): void {
         break;
       case 'PREV':
         engine.prevStep();
+        break;
+      case 'NEXT_GROUP':
+        engine.nextGroup();
+        break;
+      case 'PREV_GROUP':
+        engine.prevGroup();
         break;
       case 'JUMP':
         engine.jumpToStep(cmd.stepIndex);

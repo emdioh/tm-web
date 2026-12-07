@@ -107,6 +107,8 @@ export interface ActiveLoopFrame {
 
 export interface FlattenedStep {
   index: number;
+  /** Sequential index of the top-level block/group this step belongs to */
+  blockIndex: number;
   label: string;
   length: number;
   type: StepType;

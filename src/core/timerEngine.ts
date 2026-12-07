@@ -226,6 +226,132 @@ export class TimerEngine {
     this.advanceToStep(target, wasRunning);
   }
 
+  /**
+   * Jumps to the first step of the next top-level block/group.
+   */
+  nextGroup(): void {
+    if (!this.routine || this.steps.length === 0) return;
+    const wasRunning = this.status === 'running' || this.status === 'halted';
+    const currentBlock = this.steps[this.stepIndex]?.blockIndex;
+    const nextIdx = this.steps.findIndex(
+      (s, idx) => idx > this.stepIndex && s.blockIndex !== currentBlock,
+    );
+    if (nextIdx === -1) {
+      this.finish();
+    } else {
+      this.advanceToStep(nextIdx, wasRunning);
+    }
+  }
+
+  /**
+   * Jumps to the start of the current block/group, or to the previous block/group
+   * if already within the first 3s of the current block.
+   */
+  prevGroup(): void {
+    if (!this.routine || this.steps.length === 0) return;
+    const wasRunning = this.status === 'running';
+    const currentBlock = this.steps[this.stepIndex]?.blockIndex;
+    const currentBlockStart = this.steps.findIndex(
+      (s) => s.blockIndex === currentBlock,
+    );
+    const elapsed = this.stepDurationMs - this.stepRemainingMs;
+    if (
+      currentBlockStart !== -1 &&
+      (this.stepIndex > currentBlockStart || elapsed > 3000)
+    ) {
+      this.advanceToStep(currentBlockStart, wasRunning);
+      return;
+    }
+    if (currentBlockStart > 0) {
+      const prevBlock = this.steps[currentBlockStart - 1].blockIndex;
+      const prevBlockStart = this.steps.findIndex(
+        (s) => s.blockIndex === prevBlock,
+      );
+      this.advanceToStep(Math.max(0, prevBlockStart), wasRunning);
+    } else {
+      this.advanceToStep(0, wasRunning);
+    }
+  }
+
+  /**
+   * Loads a routine directly into a specific playback state (used by DashCast URL state sync).
+   */
+  loadAtState(
+    routine: TimerRoutine,
+    state: {
+      stepIndex?: number;
+      stepRemainingMs?: number;
+      status?: RunnerStatus;
+    },
+  ): RunnerSnapshot {
+    const sameRoutine =
+      this.routine !== null &&
+      this.routine.id === routine.id &&
+      this.routine.name === routine.name;
+
+    if (!sameRoutine) {
+      this.load(routine, false);
+    } else {
+      this.stopLoop();
+    }
+
+    if (this.steps.length === 0) {
+      this.status = 'finished';
+      this.emitState();
+      return this.getSnapshot();
+    }
+
+    const targetStatus = state.status ?? 'running';
+    if (targetStatus === 'finished') {
+      this.stepIndex = this.steps.length - 1;
+      this.resetStepState(this.stepIndex);
+      this.stepRemainingMs = 0;
+      this.status = 'finished';
+      this.emitState();
+      return this.getSnapshot();
+    }
+
+    const clampedIndex = Math.max(
+      0,
+      Math.min(this.steps.length - 1, state.stepIndex ?? 0),
+    );
+    const stepChanged = !sameRoutine || clampedIndex !== this.stepIndex;
+    this.stepIndex = clampedIndex;
+    this.resetStepState(clampedIndex);
+
+    if (
+      state.stepRemainingMs !== undefined &&
+      Number.isFinite(state.stepRemainingMs)
+    ) {
+      this.stepRemainingMs = Math.max(0, state.stepRemainingMs);
+      if (this.stepRemainingMs > this.stepDurationMs) {
+        this.stepDurationMs = this.stepRemainingMs;
+      }
+    }
+
+    if (targetStatus === 'running') {
+      this.status = 'running';
+      this.lastTickAt = Date.now();
+      if (stepChanged) {
+        const step = this.steps[this.stepIndex];
+        if (step && (step.beepOnStart || this.defaultStepBeep)) {
+          this.onSound?.({
+            type: 'step_start',
+            step,
+            beepCount: step.beepOnStart ? step.beepCount : 1,
+          });
+        }
+      }
+      this.startLoop();
+    } else {
+      this.status = targetStatus;
+      this.stopLoop();
+    }
+
+    this.emitState();
+    return this.getSnapshot();
+  }
+
   jumpToStep(index: number): void {
     if (!this.routine || this.steps.length === 0) return;
     const clamped = Math.max(0, Math.min(this.steps.length - 1, index));

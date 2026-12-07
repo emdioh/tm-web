@@ -51,6 +51,7 @@ export function flattenTimer(timer: TimerRoutine): FlattenedStep[] {
   const safeLoop = Math.max(1, timer.loop || 1);
   let cursorMs = 0;
   let runningIntensity = DEFAULT_INTENSITY;
+  let currentBlockIndex = 0;
 
   const pushStep = (
     step: StepItem,
@@ -58,6 +59,7 @@ export function flattenTimer(timer: TimerRoutine): FlattenedStep[] {
     timerLoop: number,
     loopIndex: number,
     maxLoop: number,
+    blockIndex: number,
   ) => {
     if (shouldSkipStep(step.behaviour, loopIndex, maxLoop)) return;
 
@@ -91,6 +93,7 @@ export function flattenTimer(timer: TimerRoutine): FlattenedStep[] {
 
     result.push({
       index: result.length,
+      blockIndex,
       label: step.label || (step.type === 'START' ? 'Start' : step.type === 'END' ? 'Finish' : `Step ${result.length + 1}`),
       length,
       type: step.type,
@@ -132,9 +135,10 @@ export function flattenTimer(timer: TimerRoutine): FlattenedStep[] {
     timerLoop: number,
     loopIndex: number,
     maxLoop: number,
+    blockIndex: number,
   ) => {
     if (node.kind === 'step') {
-      pushStep(node, frames, timerLoop, loopIndex, maxLoop);
+      pushStep(node, frames, timerLoop, loopIndex, maxLoop, blockIndex);
       return;
     }
 
@@ -151,21 +155,21 @@ export function flattenTimer(timer: TimerRoutine): FlattenedStep[] {
       };
       const nextFrames = [...frames, frame];
       for (const child of node.steps) {
-        visit(child, nextFrames, timerLoop, g, groupLoops);
+        visit(child, nextFrames, timerLoop, g, groupLoops, blockIndex);
       }
     }
   };
 
   if (timer.startStep) {
-    pushStep(timer.startStep, [], 1, 0, safeLoop);
+    pushStep(timer.startStep, [], 1, 0, safeLoop, currentBlockIndex++);
   }
   for (let i = 0; i < safeLoop; i++) {
     for (const node of timer.steps) {
-      visit(node, [], i + 1, i, safeLoop);
+      visit(node, [], i + 1, i, safeLoop, currentBlockIndex++);
     }
   }
   if (timer.endStep) {
-    pushStep(timer.endStep, [], safeLoop, safeLoop - 1, safeLoop);
+    pushStep(timer.endStep, [], safeLoop, safeLoop - 1, safeLoop, currentBlockIndex++);
   }
 
   return result;

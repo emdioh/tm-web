@@ -69,4 +69,53 @@ steps:
 
     engine.destroy();
   });
+
+  it('skips forward and backward across top-level groups and restores state via loadAtState', () => {
+    const { routines } = parseRoutinesText(`
+name: Grouped Workout
+steps:
+  - name: Warm-up
+    repeat: 1
+    steps:
+      - 60s Easy 50%
+      - 60s Spin 70%
+  - name: Main Set
+    repeat: 2
+    steps:
+      - 120s Work 100%
+      - 60s Rest 50%
+  - 60s Cool-down 50%
+`);
+    const engine = new TimerEngine({ defaultCountdownSeconds: 0 });
+    engine.load(routines[0], true);
+
+    // Block 0 (Warm-up: indices 0, 1) -> nextGroup jumps straight to Block 1 (Main Set: index 2)
+    expect(engine.getSnapshot().stepIndex).toBe(0);
+    engine.nextGroup();
+    expect(engine.getSnapshot().stepIndex).toBe(2);
+    expect(engine.getSnapshot().currentStep?.groupName).toBe('Main Set');
+
+    // Step inside Main Set (index 3) -> nextGroup jumps straight past all repeats to Cool-down (index 6)
+    engine.nextStep();
+    expect(engine.getSnapshot().stepIndex).toBe(3);
+    engine.nextGroup();
+    expect(engine.getSnapshot().stepIndex).toBe(6);
+    expect(engine.getSnapshot().currentStep?.label).toBe('Cool-down 50%');
+
+    // prevGroup from start of Cool-down goes back to start of Main Set (index 2)
+    engine.prevGroup();
+    expect(engine.getSnapshot().stepIndex).toBe(2);
+
+    // loadAtState restores exact step, remaining ms, and paused/running status
+    const restored = engine.loadAtState(routines[0], {
+      stepIndex: 4,
+      stepRemainingMs: 45_000,
+      status: 'paused',
+    });
+    expect(restored.stepIndex).toBe(4);
+    expect(restored.stepRemainingMs).toBe(45_000);
+    expect(restored.status).toBe('paused');
+
+    engine.destroy();
+  });
 });

@@ -62,6 +62,14 @@ function boot(): void {
                 sound.unlock();
                 engine.nextStep();
               },
+              onPrevGroup: () => {
+                sound.unlock();
+                engine.prevGroup();
+              },
+              onNextGroup: () => {
+                sound.unlock();
+                engine.nextGroup();
+              },
               onJumpToStep: (idx) => {
                 sound.unlock();
                 engine.jumpToStep(idx);
@@ -85,21 +93,40 @@ function boot(): void {
             },
       });
 
+      const applyPayload = (p: typeof payload) => {
+        if (!p) return;
+        if (typeof p.muted === 'boolean') {
+          sound.setMuted(p.muted);
+          view?.setMuted(p.muted);
+        }
+        engine.updateDefaults({
+          defaultCountdownSeconds: p.defaultCountdownSeconds ?? 3,
+          defaultStepBeep: p.defaultStepBeep ?? true,
+        });
+        sound.unlock();
+        if (
+          p.stepIndex !== undefined ||
+          p.stepRemainingMs !== undefined ||
+          p.status !== undefined
+        ) {
+          engine.loadAtState(p.routine, {
+            stepIndex: p.stepIndex,
+            stepRemainingMs: p.stepRemainingMs,
+            status: p.status ?? (p.autoStart === false ? 'paused' : 'running'),
+          });
+        } else {
+          engine.load(p.routine, p.autoStart ?? true);
+        }
+      };
+
       const onHashChange = () => {
         if (!window.location.hash.startsWith('#tv=')) return;
         const nextPayload = decodeTvPayload(window.location.hash.slice(4));
-        if (!nextPayload) return;
-        engine.updateDefaults({
-          defaultCountdownSeconds: nextPayload.defaultCountdownSeconds ?? 3,
-          defaultStepBeep: nextPayload.defaultStepBeep ?? true,
-        });
-        sound.unlock();
-        engine.load(nextPayload.routine, nextPayload.autoStart ?? true);
+        if (nextPayload) applyPayload(nextPayload);
       };
       window.addEventListener('hashchange', onHashChange);
 
-      sound.unlock();
-      engine.load(payload.routine, payload.autoStart ?? true);
+      applyPayload(payload);
       return;
     }
   }

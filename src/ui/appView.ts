@@ -1,6 +1,10 @@
 import { SoundEngine } from '../audio/soundEngine';
 import { buildTvHashUrl } from '../cast/castProtocol';
-import { CastSenderController, type CastSenderState } from '../cast/castSender';
+import {
+  CastSenderController,
+  type CastSenderState,
+  type CastStartPosition,
+} from '../cast/castSender';
 import { flattenTimer } from '../core/flattenTimer';
 import {
   difficultyClass,
@@ -80,6 +84,9 @@ export class AppController {
 
   private activeEngine: TimerEngine | null = null;
   private activeRunnerView: RunnerView | null = null;
+  private isCastRunnerActive = false;
+  private lastRemoteBarRenderAt = 0;
+  private lastCastStatus = '';
   private dropOverlay: HTMLElement | null = null;
   private dragCounter = 0;
 
@@ -94,9 +101,30 @@ export class AppController {
     this.cast = new CastSenderController(this.settings);
     this.castState = this.cast.getState();
     this.cast.subscribe((next) => {
+      const prevStatus = this.lastCastStatus;
       this.castState = next;
+      this.lastCastStatus = `${next.status}:${next.deviceName ?? ''}:${next.activeRoutine?.id ?? ''}:${next.error ?? ''}`;
+
+      if (this.isCastRunnerActive && this.activeRunnerView) {
+        if (next.status !== 'connected') {
+          this.stopLocalRunner();
+          this.renderLibrary();
+          return;
+        }
+        if (next.remoteState) {
+          this.activeRunnerView.render(next.remoteState.snapshot);
+          this.activeRunnerView.setMuted(next.remoteState.muted);
+        }
+        return;
+      }
+
       if (!this.activeRunnerView) {
-        this.renderLibrary();
+        const majorChange = this.lastCastStatus !== prevStatus;
+        const now = Date.now();
+        if (majorChange || now - this.lastRemoteBarRenderAt >= 500) {
+          this.lastRemoteBarRenderAt = now;
+          this.updateRemoteBarOrRender(majorChange);
+        }
       }
     });
     this.cast.init();
@@ -256,6 +284,14 @@ export class AppController {
           this.sound.unlock();
           engine.nextStep();
         },
+        onPrevGroup: () => {
+          this.sound.unlock();
+          engine.prevGroup();
+        },
+        onNextGroup: () => {
+          this.sound.unlock();
+          engine.nextGroup();
+        },
         onJumpToStep: (idx) => {
           this.sound.unlock();
           engine.jumpToStep(idx);
@@ -285,12 +321,13 @@ export class AppController {
           return saved;
         },
         onCastCurrent: async () => {
+          const snap = engine.getSnapshot();
           engine.pause();
-          const ok = await this.castRoutine(routine);
-          if (ok) {
-            this.stopLocalRunner();
-            this.renderLibrary();
-          }
+          await this.castRoutine(routine, isQuickRide, {
+            stepIndex: snap.stepIndex,
+            stepRemainingMs: snap.stepRemainingMs,
+            status: 'running',
+          });
         },
         onExit: () => {
           this.stopLocalRunner();
@@ -301,10 +338,93 @@ export class AppController {
 
     this.activeEngine = engine;
     this.activeRunnerView = view;
+    this.isCastRunnerActive = false;
     if (this.settings.autoFullscreen) {
       view.enterFullscreen();
     }
     engine.load(routine, true);
+  }
+
+  private openCastRunner(isQuickRide = false): void {
+    this.stopLocalRunner();
+    const deviceName = this.castState.deviceName ?? 'Chromecast';
+    const currentRoutine = this.castState.activeRoutine;
+
+    const view = new RunnerView(this.root, {
+      tvDisplayOnly: false,
+      showCastButton: false,
+      castDeviceName: deviceName,
+      showSaveButton: isQuickRide && Boolean(currentRoutine),
+      muted: this.castState.remoteState?.muted ?? this.settings.muted,
+      callbacks: {
+        onTogglePlayPause: () => {
+          void this.cast.sendCommand({ type: 'TOGGLE' });
+        },
+        onPrev: () => {
+          void this.cast.sendCommand({ type: 'PREV' });
+        },
+        onNext: () => {
+          void this.cast.sendCommand({ type: 'NEXT' });
+        },
+        onPrevGroup: () => {
+          void this.cast.sendCommand({ type: 'PREV_GROUP' });
+        },
+        onNextGroup: () => {
+          void this.cast.sendCommand({ type: 'NEXT_GROUP' });
+        },
+        onJumpToStep: (idx) => {
+          void this.cast.sendCommand({ type: 'JUMP', stepIndex: idx });
+        },
+        onAddTime: (delta) => {
+          void this.cast.sendCommand({ type: 'ADD_TIME', deltaMs: delta });
+        },
+        onRestart: () => {
+          void this.cast.sendCommand({ type: 'RESTART', autoStart: true });
+        },
+        onToggleMute: () => {
+          const nextMuted = !(this.castState.remoteState?.muted ?? false);
+          void this.cast.sendCommand({
+            type: 'SET_AUDIO',
+            muted: nextMuted,
+            volume: this.settings.volume,
+          });
+        },
+        onSaveRoutine: async () => {
+          const targetRoutine = this.castState.activeRoutine;
+          if (!targetRoutine) return false;
+          const picked = await openSaveRoutineModal(
+            targetRoutine.name,
+            this.library.folders,
+          );
+          if (!picked) return false;
+          return this.saveGeneratedRoutine(
+            { ...targetRoutine, name: picked.name },
+            picked.folderName,
+          );
+        },
+        onStopCast: () => {
+          this.cast.disconnect();
+          this.stopLocalRunner();
+          this.renderLibrary();
+        },
+        onExit: () => {
+          // Return to library without stopping the TV cast
+          this.stopLocalRunner();
+          this.renderLibrary();
+        },
+      },
+    });
+
+    this.activeEngine = null;
+    this.activeRunnerView = view;
+    this.isCastRunnerActive = true;
+
+    if (this.castState.remoteState) {
+      view.render(this.castState.remoteState.snapshot);
+      view.setMuted(this.castState.remoteState.muted);
+    } else if (currentRoutine) {
+      view.showIdleMessage(currentRoutine.name, `Syncing with ${deviceName}...`);
+    }
   }
 
   private stopLocalRunner(): void {
@@ -312,9 +432,14 @@ export class AppController {
     this.activeEngine = null;
     this.activeRunnerView?.destroy();
     this.activeRunnerView = null;
+    this.isCastRunnerActive = false;
   }
 
-  private async castRoutine(routine: TimerRoutine): Promise<boolean> {
+  private async castRoutine(
+    routine: TimerRoutine,
+    isQuickRide = false,
+    startPos?: CastStartPosition,
+  ): Promise<boolean> {
     if (this.castState.status === 'unsupported_protocol') {
       this.showToast('Cast requires HTTPS (host this file on GitHub Pages / Cloudflare Pages)');
       return false;
@@ -324,16 +449,35 @@ export class AppController {
       return false;
     }
 
-    const ok = await this.cast.castRoutine(routine, true);
+    const ok = await this.cast.castRoutine(routine, true, startPos);
     if (ok) {
-      const mode = this.cast.getActiveMode();
+      this.openCastRunner(isQuickRide);
       this.showToast(
-        mode === 'dashcast'
-          ? `Sent "${routine.name}" to Chromecast via DashCast`
-          : `Casting "${routine.name}" to ${this.castState.deviceName ?? 'Chromecast'}`,
+        `Casting "${routine.name}" to ${this.castState.deviceName ?? 'Chromecast'}`,
       );
     }
     return ok;
+  }
+
+  private updateRemoteBarOrRender(forceFullRender: boolean): void {
+    if (forceFullRender) {
+      this.renderLibrary();
+      return;
+    }
+    const existingBar = this.root.querySelector('.remote-bar');
+    const html = this.renderRemoteBar().trim();
+    if (!html) {
+      existingBar?.remove();
+      return;
+    }
+    if (existingBar) {
+      const tmp = document.createElement('div');
+      tmp.innerHTML = html;
+      const fresh = tmp.firstElementChild;
+      if (fresh) existingBar.replaceWith(fresh);
+    } else {
+      this.renderLibrary();
+    }
   }
 
   private getFilteredSortedRoutines(): Array<{
@@ -531,7 +675,7 @@ export class AppController {
       this.cast.getActiveMode() === 'dashcast'
     ) {
       return `<div class="banner">
-        <span><strong>Cast ready (DashCast $0 mode):</strong> Tap 📺 Cast on any routine to launch it on your Chromecast. For full Play/Pause remote control, add a Custom Receiver App ID in Settings.</span>
+        <span><strong>Cast ready (DashCast $0 mode):</strong> Tap 📺 Cast on any routine to run it on your TV with full live timer &amp; playback controls right on your phone.</span>
       </div>`;
     }
     return '';
@@ -543,38 +687,10 @@ export class AppController {
     }
 
     const mode = this.cast.getActiveMode();
-    if (mode === 'dashcast') {
-      const active = this.castState.activeRoutine;
-      const titleText = active
-        ? active.name
-        : 'Connected — tap 📺 Cast on any routine';
-      const subText = active
-        ? 'Tap 📺 Cast on another routine to switch on TV'
-        : 'DashCast ready';
-      return `
-        <div class="remote-bar">
-          <div class="remote-inner">
-            <div class="remote-meta">
-              <span class="remote-device">Casting to ${escapeHtml(this.castState.deviceName ?? 'Chromecast')}</span>
-              <span class="remote-step">${escapeHtml(titleText)}</span>
-              <span class="hint">${escapeHtml(subText)}</span>
-            </div>
-            <div class="remote-controls">
-              ${
-                active
-                  ? `<button class="btn btn-sm" data-remote="restart-dashcast">↻ Restart on TV</button>`
-                  : ''
-              }
-              <button class="btn btn-sm btn-danger" data-remote="disconnect">⏹ Stop Casting</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    if (mode !== 'custom') {
+    if (mode !== 'custom' && mode !== 'dashcast') {
       return '';
     }
+
     const remote = this.castState.remoteState;
     const snap = remote?.snapshot;
     const cur = snap?.currentStep;
@@ -588,7 +704,7 @@ export class AppController {
       ? snap.status === 'finished'
         ? `${snap.routineName} — Finished`
         : `${snap.routineName}${loopTag}: ${cur?.label ?? ''}`
-      : 'Connected — pick a routine to cast';
+      : 'Connected — tap 📺 Cast on any routine';
     const finishText =
       snap && snap.status !== 'finished'
         ? ` • Ends ${formatFinishTime(snap.totalRemainingMs)}`
@@ -613,14 +729,17 @@ export class AppController {
           </div>
           <div class="remote-time">${timeText}</div>
           <div class="remote-controls">
-            <button class="btn btn-sm" data-remote="prev">⏮</button>
+            ${snap ? `<button class="btn btn-sm" data-remote="open-runner" title="Open full synced timer">⛶ Timer</button>` : ''}
+            <button class="btn btn-sm" data-remote="prev-group" title="Previous group">⏪</button>
+            <button class="btn btn-sm" data-remote="prev" title="Previous step">⏮</button>
             <button class="btn btn-primary btn-sm" data-remote="toggle">
               ${isRunning ? '⏸ Pause' : isHalted ? '▶ Continue' : '▶ Play'}
             </button>
-            <button class="btn btn-sm" data-remote="next">⏭</button>
+            <button class="btn btn-sm" data-remote="next" title="Next step">⏭</button>
+            <button class="btn btn-sm" data-remote="next-group" title="Next group">⏩</button>
             <button class="btn btn-sm" data-remote="add15">+15s</button>
             <button class="btn btn-sm" data-remote="mute">${remote?.muted ? '🔇' : '🔊'}</button>
-            <button class="btn btn-sm btn-danger" data-remote="disconnect">Disconnect</button>
+            <button class="btn btn-sm btn-danger" data-remote="disconnect">⏹ Stop</button>
           </div>
         </div>
       </div>
@@ -662,22 +781,21 @@ export class AppController {
       const remoteBtn = target.closest<HTMLElement>('[data-remote]');
       if (remoteBtn?.dataset.remote) {
         const cmd = remoteBtn.dataset.remote;
-        if (cmd === 'prev') this.cast.sendCommand({ type: 'PREV' });
-        else if (cmd === 'toggle') this.cast.sendCommand({ type: 'TOGGLE' });
-        else if (cmd === 'next') this.cast.sendCommand({ type: 'NEXT' });
+        if (cmd === 'open-runner') this.openCastRunner();
+        else if (cmd === 'prev-group') void this.cast.sendCommand({ type: 'PREV_GROUP' });
+        else if (cmd === 'prev') void this.cast.sendCommand({ type: 'PREV' });
+        else if (cmd === 'toggle') void this.cast.sendCommand({ type: 'TOGGLE' });
+        else if (cmd === 'next') void this.cast.sendCommand({ type: 'NEXT' });
+        else if (cmd === 'next-group') void this.cast.sendCommand({ type: 'NEXT_GROUP' });
         else if (cmd === 'add15')
-          this.cast.sendCommand({ type: 'ADD_TIME', deltaMs: 15_000 });
+          void this.cast.sendCommand({ type: 'ADD_TIME', deltaMs: 15_000 });
         else if (cmd === 'mute') {
           const nextMuted = !(this.castState.remoteState?.muted ?? false);
-          this.cast.sendCommand({
+          void this.cast.sendCommand({
             type: 'SET_AUDIO',
             muted: nextMuted,
             volume: this.settings.volume,
           });
-        } else if (cmd === 'restart-dashcast') {
-          if (this.castState.activeRoutine) {
-            void this.castRoutine(this.castState.activeRoutine);
-          }
         } else if (cmd === 'disconnect') {
           this.cast.disconnect();
         }
@@ -697,7 +815,7 @@ export class AppController {
           openGeneratorModal(this.settings.defaultCountdownSeconds, {
             onQuickRide: (generated) => this.startLocalRunner(generated, true),
             onCastNow: (generated) => {
-              void this.castRoutine(generated);
+              void this.castRoutine(generated, true);
             },
             onSaveToLibrary: (generated) => this.saveGeneratedRoutine(generated),
           });

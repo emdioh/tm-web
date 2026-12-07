@@ -7,12 +7,15 @@ export interface RunnerViewCallbacks {
   onTogglePlayPause?: () => void;
   onPrev?: () => void;
   onNext?: () => void;
+  onPrevGroup?: () => void;
+  onNextGroup?: () => void;
   onJumpToStep?: (index: number) => void;
   onAddTime?: (deltaMs: number) => void;
   onRestart?: () => void;
   onToggleMute?: () => void;
   onExit?: () => void;
   onCastCurrent?: () => void;
+  onStopCast?: () => void;
   onSaveRoutine?: () => Promise<boolean> | boolean | void;
 }
 
@@ -20,6 +23,8 @@ export interface RunnerViewOptions {
   /** True when running inside Chromecast Custom Receiver or DashCast TV display (hides interactive controls) */
   tvDisplayOnly: boolean;
   showCastButton?: boolean;
+  /** When set, shows a live Casting badge + Stop Cast control on the runner */
+  castDeviceName?: string | null;
   showSaveButton?: boolean;
   muted?: boolean;
   callbacks?: RunnerViewCallbacks;
@@ -480,13 +485,18 @@ export class RunnerView {
       <div class="runner-header">
         <h2 class="runner-routine-name"></h2>
         <div class="runner-header-right">
+          ${
+            this.options.castDeviceName
+              ? `<div class="runner-cast-pill">📺 ${escapeHtml(this.options.castDeviceName)}</div>`
+              : ''
+          }
           <div class="runner-total-pill"></div>
           <div class="runner-finish-pill" style="display:none"></div>
           ${
             this.options.tvDisplayOnly
               ? ''
               : `<button class="btn btn-sm runner-chrome" data-action="fullscreen" title="Fullscreen (F)">⛶ Fullscreen</button>
-                 <button class="btn btn-sm runner-chrome" data-action="exit" title="Back to library (Esc)">✕ Close</button>`
+                 <button class="btn btn-sm runner-chrome" data-action="exit" title="Back to library (Esc)">${this.options.castDeviceName ? '← Library' : '✕ Close'}</button>`
           }
         </div>
       </div>
@@ -522,14 +532,22 @@ export class RunnerView {
           this.options.tvDisplayOnly
             ? ''
             : `<div class="runner-controls runner-chrome">
+                <button class="btn" data-action="prev-group" title="Previous group (Shift+←)">⏪</button>
                 <button class="btn" data-action="prev" title="Previous step (←)">⏮</button>
                 <button class="btn btn-primary" data-action="toggle" title="Play / Pause (Space)">▶ Start</button>
                 <button class="btn" data-action="next" title="Next step (→)">⏭</button>
+                <button class="btn" data-action="next-group" title="Next group (Shift+→)">⏩</button>
                 <button class="btn" data-action="add15" title="Add 15 seconds (+)">+15s</button>
                 <button class="btn" data-action="restart" title="Restart">↻</button>
                 <button class="btn" data-action="mute" title="Toggle Sound (M)">${this.options.muted ? '🔇 Muted' : '🔊 Sound'}</button>
                 ${this.options.showSaveButton ? `<button class="btn" data-action="save">💾 Save</button>` : ''}
-                ${this.options.showCastButton ? `<button class="btn btn-cast" data-action="cast">📺 Cast</button>` : ''}
+                ${
+                  this.options.castDeviceName
+                    ? `<button class="btn btn-danger" data-action="stop-cast" title="Stop casting on TV">⏹ Stop Cast</button>`
+                    : this.options.showCastButton
+                      ? `<button class="btn btn-cast" data-action="cast">📺 Cast</button>`
+                      : ''
+                }
               </div>`
         }
       </div>
@@ -566,11 +584,14 @@ export class RunnerView {
           if (action === 'toggle') cb.onTogglePlayPause?.();
           else if (action === 'prev') cb.onPrev?.();
           else if (action === 'next') cb.onNext?.();
+          else if (action === 'prev-group') cb.onPrevGroup?.();
+          else if (action === 'next-group') cb.onNextGroup?.();
           else if (action === 'add15') cb.onAddTime?.(15_000);
           else if (action === 'restart') cb.onRestart?.();
           else if (action === 'mute') cb.onToggleMute?.();
           else if (action === 'exit') cb.onExit?.();
           else if (action === 'cast') cb.onCastCurrent?.();
+          else if (action === 'stop-cast') cb.onStopCast?.();
           else if (action === 'save') {
             this.clearAutoHideTimer();
             Promise.resolve(cb.onSaveRoutine?.()).then((saved) => {
@@ -624,6 +645,10 @@ export class RunnerView {
       if (e.code === 'Space') {
         e.preventDefault();
         cb?.onTogglePlayPause?.();
+      } else if (e.key === 'ArrowRight' && e.shiftKey) {
+        cb?.onNextGroup?.();
+      } else if (e.key === 'ArrowLeft' && e.shiftKey) {
+        cb?.onPrevGroup?.();
       } else if (e.key === 'ArrowRight') {
         cb?.onNext?.();
       } else if (e.key === 'ArrowLeft') {
