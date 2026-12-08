@@ -1,5 +1,6 @@
 import { DASHCAST_APP_ID } from '../cast/castProtocol';
 import type { AppSettings } from '../core/types';
+import { APP_VERSION, BUILD_TIME } from '../core/version';
 
 export interface SettingsModalCallbacks {
   onSave: (next: AppSettings) => void;
@@ -92,9 +93,12 @@ export function openSettingsModal(
         <span class="hint">Imported routines are automatically saved in your browser's localStorage and persist across reloads.</span>
       </div>
 
-      <div class="field-row" style="justify-content:flex-end;margin-top:6px;">
-        <button class="btn" data-close>Cancel</button>
-        <button class="btn btn-primary" id="save-settings-btn">Save Settings</button>
+      <div class="field-row" style="justify-content:space-between;margin-top:6px;">
+        <span class="hint">Build: <code>${APP_VERSION}</code>${BUILD_TIME ? ` • ${BUILD_TIME}` : ''}</span>
+        <div class="field-row" style="gap:8px;">
+          <button class="btn" data-close>Cancel</button>
+          <button class="btn btn-primary" id="save-settings-btn">Save Settings</button>
+        </div>
       </div>
     </div>
   `;

@@ -21,6 +21,7 @@ import {
 } from '../core/parsers';
 import { calculateTimerSummary } from '../core/summaryCalculator';
 import { TimerEngine, type RunnerSnapshot } from '../core/timerEngine';
+import { APP_VERSION, BUILD_TIME } from '../core/version';
 import {
   FOLDER_DEFAULT,
   type AppSettings,
@@ -782,7 +783,7 @@ export class AppController {
           <div class="brand">
             <div class="brand-mark">TM</div>
             <div>
-              <h1>TM Web</h1>
+              <h1>TM Web <span class="version-tag" title="${escapeHtml(BUILD_TIME ? `Built ${BUILD_TIME}` : APP_VERSION)}">${escapeHtml(APP_VERSION)}</span></h1>
               <div class="brand-sub">Timer Machine • JSON / YAML • Chromecast</div>
             </div>
           </div>
