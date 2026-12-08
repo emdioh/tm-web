@@ -6,6 +6,7 @@ import {
   type BehaviourType,
   type Folder,
   type GroupItem,
+  type ImportedTimerStamp,
   type StepItem,
   type StepNode,
   type StepType,
@@ -15,6 +16,7 @@ import {
 export interface ParsedLibrary {
   routines: TimerRoutine[];
   folders: Folder[];
+  timerStamps?: ImportedTimerStamp[];
 }
 
 export interface RoutineDefaults {
@@ -501,6 +503,7 @@ function collectDocuments(docs: unknown[], source?: string): ParsedLibrary {
   const folders: Folder[] = [];
   const folderNameToId = new Map<string, number>();
   const routines: TimerRoutine[] = [];
+  const timerStamps: ImportedTimerStamp[] = [];
 
   for (const doc of docs) {
     if (!doc) continue;
@@ -557,13 +560,33 @@ function collectDocuments(docs: unknown[], source?: string): ParsedLibrary {
     } else if (Array.isArray(obj.steps)) {
       routines.push(parseRoutineObject(obj, folderNameToId, folders, source));
     }
+
+    // Optional Timer Machine Android workout history (TimerStampData)
+    if (Array.isArray(obj.timerStamps)) {
+      for (const rawStamp of obj.timerStamps) {
+        if (!rawStamp || typeof rawStamp !== 'object') continue;
+        const s = rawStamp as Record<string, unknown>;
+        const legacyTimerId = Number(s.timerId);
+        const end = Number(s.date ?? s.end);
+        const start = Number(s.start ?? 0);
+        if (!Number.isNaN(legacyTimerId) && Number.isFinite(end) && end > 0) {
+          timerStamps.push({
+            legacyTimerId,
+            startedAt: Number.isFinite(start) && start > 0 ? start : end,
+            finishedAt: end,
+          });
+        }
+      }
+    }
   }
 
   if (routines.length === 0) {
     throw new Error('No timer routines found in the input.');
   }
 
-  return { routines, folders };
+  return timerStamps.length > 0
+    ? { routines, folders, timerStamps }
+    : { routines, folders };
 }
 
 /**

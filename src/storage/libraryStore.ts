@@ -14,6 +14,7 @@ const SETTINGS_STORAGE_KEY = 'tm_web_settings_v1';
 export interface StoredLibrary {
   routines: TimerRoutine[];
   folders: Folder[];
+  timerStamps?: import('../core/types').ImportedTimerStamp[];
 }
 
 export type ImportMode = 'merge' | 'replace_matching' | 'wipe';
@@ -175,10 +176,16 @@ export function mergeIntoLibrary(
 
   let addedCount = 0;
   let updatedCount = 0;
+  const nowBase = Date.now();
+  let stampOffset = 0;
 
   for (const r of incoming.routines) {
     const mappedFolderId = folderIdMap.get(r.folderId) ?? FOLDER_DEFAULT;
-    const normalized: TimerRoutine = { ...r, folderId: mappedFolderId };
+    const normalized: TimerRoutine = {
+      ...r,
+      folderId: mappedFolderId,
+      createdAt: r.createdAt ?? nowBase + stampOffset++,
+    };
 
     if (mode === 'replace_matching') {
       const idx = baseRoutines.findIndex(
@@ -187,7 +194,11 @@ export function mergeIntoLibrary(
           existing.folderId === normalized.folderId,
       );
       if (idx !== -1) {
-        baseRoutines[idx] = { ...normalized, id: baseRoutines[idx].id };
+        baseRoutines[idx] = {
+          ...normalized,
+          id: baseRoutines[idx].id,
+          createdAt: baseRoutines[idx].createdAt ?? normalized.createdAt,
+        };
         updatedCount += 1;
         continue;
       }

@@ -151,11 +151,14 @@ export function openImportModal(
     if (!files || files.length === 0) return;
     showError(null);
     try {
-      const combined: StoredLibrary = { routines: [], folders: [] };
+      const combined: StoredLibrary = { routines: [], folders: [], timerStamps: [] };
       let folderOffset = 0;
       for (const file of Array.from(files)) {
         const text = await file.text();
         const parsed = parseRoutinesText(text, file.name);
+        if (parsed.timerStamps && parsed.timerStamps.length > 0) {
+          combined.timerStamps!.push(...parsed.timerStamps);
+        }
         // Offset folder ids across multiple files to avoid accidental collisions
         const idMap = new Map<number, number>();
         for (const f of parsed.folders) {

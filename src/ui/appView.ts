@@ -12,6 +12,7 @@ import {
   formatDurationMs,
   formatDurationShort,
   formatFinishTime,
+  formatRelativeDate,
 } from '../core/formatters';
 import {
   exportToTimerMachineJson,
@@ -19,15 +20,24 @@ import {
   parseRoutinesText,
 } from '../core/parsers';
 import { calculateTimerSummary } from '../core/summaryCalculator';
-import { TimerEngine } from '../core/timerEngine';
+import { TimerEngine, type RunnerSnapshot } from '../core/timerEngine';
 import {
   FOLDER_DEFAULT,
   type AppSettings,
+  type HistoryEntry,
   type SortDir,
   type SortKey,
   type TimerRoutine,
   type TimerSummary,
 } from '../core/types';
+import {
+  buildRoutineRecencyMap,
+  clearHistory,
+  deleteHistoryEntry,
+  importTimerStampsToHistory,
+  loadHistory,
+  recordHistoryEntry,
+} from '../storage/historyStore';
 import {
   clearLibrary,
   deleteRoutineFromLibrary,
@@ -44,6 +54,7 @@ import {
 import { openEditRoutineModal } from './editRoutineModal';
 import { openExportModal } from './exportModal';
 import { openGeneratorModal } from './generatorModal';
+import { openHistoryModal } from './historyModal';
 import { openImportModal } from './importModal';
 import { renderWorkoutProfileSvg } from './profileChart';
 import { RunnerView } from './runnerView';
@@ -68,9 +79,21 @@ function downloadFile(filename: string, content: string, mime: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+interface ActiveSessionTracker {
+  routine: TimerRoutine;
+  startedAt: number;
+  viaCast: boolean;
+  loggedCompleted: boolean;
+  maxElapsedMs: number;
+  totalDurationMs: number;
+}
+
+const MIN_PARTIAL_HISTORY_MS = 60_000;
+
 export class AppController {
   private root: HTMLElement;
   private library: StoredLibrary;
+  private history: HistoryEntry[];
   private settings: AppSettings;
   private sound: SoundEngine;
   private cast: CastSenderController;
@@ -85,6 +108,7 @@ export class AppController {
   private activeEngine: TimerEngine | null = null;
   private activeRunnerView: RunnerView | null = null;
   private isCastRunnerActive = false;
+  private activeSession: ActiveSessionTracker | null = null;
   private lastRemoteBarRenderAt = 0;
   private lastCastStatus = '';
   private dropOverlay: HTMLElement | null = null;
@@ -94,6 +118,7 @@ export class AppController {
     this.root = root;
     this.settings = loadSettings();
     this.library = loadLibrary();
+    this.history = loadHistory();
     this.sound = new SoundEngine();
     this.sound.setMuted(this.settings.muted);
     this.sound.setVolume(this.settings.volume);
@@ -105,8 +130,13 @@ export class AppController {
       this.castState = next;
       this.lastCastStatus = `${next.status}:${next.deviceName ?? ''}:${next.activeRoutine?.id ?? ''}:${next.error ?? ''}`;
 
+      if (next.remoteState) {
+        this.trackSessionSnapshot(next.remoteState.snapshot);
+      }
+
       if (this.isCastRunnerActive && this.activeRunnerView) {
         if (next.status !== 'connected') {
+          this.finalizeActiveSession();
           this.stopLocalRunner();
           this.renderLibrary();
           return;
@@ -116,6 +146,10 @@ export class AppController {
           this.activeRunnerView.setMuted(next.remoteState.muted);
         }
         return;
+      }
+
+      if (next.status !== 'connected' && this.activeSession?.viaCast) {
+        this.finalizeActiveSession();
       }
 
       if (!this.activeRunnerView) {
@@ -140,12 +174,7 @@ export class AppController {
     if (!sourceUrl) return;
     try {
       const incoming = await fetchRoutinesFromUrl(sourceUrl);
-      const res = mergeIntoLibrary(this.library, incoming, 'replace_matching');
-      this.library = res.library;
-      this.renderLibrary();
-      this.showToast(
-        `Loaded ${res.addedCount + res.updatedCount} routine(s) from URL`,
-      );
+      this.handleImport(incoming, 'replace_matching');
     } catch (err) {
       this.showToast(
         `Could not load ?source URL: ${err instanceof Error ? err.message : String(err)}`,
@@ -192,6 +221,7 @@ export class AppController {
       try {
         let added = 0;
         let updated = 0;
+        let stamps = 0;
         for (const file of Array.from(e.dataTransfer.files)) {
           const text = await file.text();
           const parsed = parseRoutinesText(text, file.name);
@@ -199,9 +229,19 @@ export class AppController {
           this.library = res.library;
           added += res.addedCount;
           updated += res.updatedCount;
+          if (parsed.timerStamps && parsed.timerStamps.length > 0) {
+            const histRes = importTimerStampsToHistory(
+              this.history,
+              parsed.timerStamps,
+              res.library.routines,
+            );
+            this.history = histRes.history;
+            stamps += histRes.addedCount;
+          }
         }
         if (!this.activeRunnerView) this.renderLibrary();
-        this.showToast(`Imported ${added} new, ${updated} updated`);
+        const stampNote = stamps > 0 ? `, ${stamps} history` : '';
+        this.showToast(`Imported ${added} new, ${updated} updated${stampNote}`);
       } catch (err) {
         this.showToast(
           `Import failed: ${err instanceof Error ? err.message : String(err)}`,
@@ -213,6 +253,16 @@ export class AppController {
   private handleImport(incoming: StoredLibrary, mode: ImportMode): void {
     const res = mergeIntoLibrary(this.library, incoming, mode);
     this.library = res.library;
+    let importedStamps = 0;
+    if (incoming.timerStamps && incoming.timerStamps.length > 0) {
+      const histRes = importTimerStampsToHistory(
+        this.history,
+        incoming.timerStamps,
+        res.library.routines,
+      );
+      this.history = histRes.history;
+      importedStamps = histRes.addedCount;
+    }
     this.renderLibrary();
     if (!res.saved.ok) {
       this.showToast(
@@ -220,9 +270,70 @@ export class AppController {
       );
       return;
     }
+    const stampNote = importedStamps > 0 ? `, ${importedStamps} history` : '';
     this.showToast(
-      `Saved ${res.addedCount} new${res.updatedCount > 0 ? `, ${res.updatedCount} updated` : ''} to local storage`,
+      `Saved ${res.addedCount} new${res.updatedCount > 0 ? `, ${res.updatedCount} updated` : ''}${stampNote} to local storage`,
     );
+  }
+
+  private beginSession(routine: TimerRoutine, viaCast: boolean): void {
+    this.finalizeActiveSession();
+    const summary = calculateTimerSummary(routine);
+    this.activeSession = {
+      routine,
+      startedAt: Date.now(),
+      viaCast,
+      loggedCompleted: false,
+      maxElapsedMs: 0,
+      totalDurationMs: summary.totalDuration,
+    };
+  }
+
+  private trackSessionSnapshot(snapshot: RunnerSnapshot): void {
+    const session = this.activeSession;
+    if (!session) return;
+    if (snapshot.totalElapsedMs > session.maxElapsedMs) {
+      session.maxElapsedMs = snapshot.totalElapsedMs;
+    }
+    if (snapshot.totalDurationMs > 0) {
+      session.totalDurationMs = snapshot.totalDurationMs;
+    }
+    if (snapshot.status === 'finished' && !session.loggedCompleted) {
+      session.loggedCompleted = true;
+      const summary = calculateTimerSummary(session.routine);
+      this.history = recordHistoryEntry(this.history, {
+        routineId: session.routine.id,
+        routineName: snapshot.routineName || session.routine.name,
+        startedAt: session.startedAt,
+        finishedAt: Date.now(),
+        durationMs: session.totalDurationMs || session.maxElapsedMs,
+        totalDurationMs: session.totalDurationMs,
+        completed: true,
+        difficultyFactor: summary.difficultyFactor,
+        viaCast: session.viaCast,
+      });
+    }
+  }
+
+  private finalizeActiveSession(): void {
+    const session = this.activeSession;
+    if (!session) return;
+    this.activeSession = null;
+    if (session.loggedCompleted) return;
+    if (session.maxElapsedMs < MIN_PARTIAL_HISTORY_MS) return;
+
+    const summary = calculateTimerSummary(session.routine);
+    this.history = recordHistoryEntry(this.history, {
+      routineId: session.routine.id,
+      routineName: session.routine.name,
+      startedAt: session.startedAt,
+      finishedAt: Date.now(),
+      durationMs: session.maxElapsedMs,
+      totalDurationMs: session.totalDurationMs,
+      completed: false,
+      difficultyFactor: summary.difficultyFactor,
+      viaCast: session.viaCast,
+    });
   }
 
   private saveGeneratedRoutine(
@@ -255,12 +366,16 @@ export class AppController {
   private startLocalRunner(routine: TimerRoutine, isQuickRide = false): void {
     this.sound.unlock();
     this.stopLocalRunner();
+    this.beginSession(routine, false);
 
     let view: RunnerView | null = null;
     const engine = new TimerEngine({
       defaultCountdownSeconds: this.settings.defaultCountdownSeconds,
       defaultStepBeep: this.settings.defaultStepBeep,
-      onStateChange: (snapshot) => view?.render(snapshot),
+      onStateChange: (snapshot) => {
+        this.trackSessionSnapshot(snapshot);
+        view?.render(snapshot);
+      },
       onSound: (ev) => this.sound.handleRunnerEvent(ev),
     });
 
@@ -299,6 +414,7 @@ export class AppController {
         onAddTime: (delta) => engine.addTime(delta),
         onRestart: () => {
           this.sound.unlock();
+          this.beginSession(engine.getRoutine() ?? routine, false);
           engine.restart(true);
         },
         onToggleMute: () => {
@@ -317,6 +433,9 @@ export class AppController {
           const saved = this.saveGeneratedRoutine(renamed, picked.folderName);
           if (saved) {
             engine.renameRoutine(picked.name);
+            if (this.activeSession) {
+              this.activeSession.routine = renamed;
+            }
           }
           return saved;
         },
@@ -330,6 +449,7 @@ export class AppController {
           });
         },
         onExit: () => {
+          this.finalizeActiveSession();
           this.stopLocalRunner();
           this.renderLibrary();
         },
@@ -379,6 +499,9 @@ export class AppController {
           void this.cast.sendCommand({ type: 'ADD_TIME', deltaMs: delta });
         },
         onRestart: () => {
+          if (this.castState.activeRoutine) {
+            this.beginSession(this.castState.activeRoutine, true);
+          }
           void this.cast.sendCommand({ type: 'RESTART', autoStart: true });
         },
         onToggleMute: () => {
@@ -403,6 +526,7 @@ export class AppController {
           );
         },
         onStopCast: () => {
+          this.finalizeActiveSession();
           this.cast.disconnect();
           this.stopLocalRunner();
           this.renderLibrary();
@@ -451,6 +575,12 @@ export class AppController {
 
     const ok = await this.cast.castRoutine(routine, true, startPos);
     if (ok) {
+      if (this.activeSession && this.activeSession.routine.id === routine.id) {
+        // Hand off existing local session cleanly to Cast without duplicating history
+        this.activeSession.viaCast = true;
+      } else {
+        this.beginSession(routine, true);
+      }
       this.openCastRunner(isQuickRide);
       this.showToast(
         `Casting "${routine.name}" to ${this.castState.deviceName ?? 'Chromecast'}`,
@@ -483,22 +613,29 @@ export class AppController {
   private getFilteredSortedRoutines(): Array<{
     routine: TimerRoutine;
     summary: TimerSummary;
+    lastRiddenAt: number | null;
+    rideCount: number;
   }> {
     const q = this.searchQuery.trim().toLowerCase();
+    const recencyMap = buildRoutineRecencyMap(this.history, this.library.routines);
+
     const items = this.library.routines
-      .filter((r) => {
-        if (this.selectedFolderId !== 'all' && r.folderId !== this.selectedFolderId) {
+      .map((routine, originalIndex) => ({
+        routine,
+        originalIndex,
+        summary: calculateTimerSummary(routine),
+        lastRiddenAt: recencyMap.get(routine.id)?.lastRiddenAt ?? null,
+        rideCount: recencyMap.get(routine.id)?.count ?? 0,
+      }))
+      .filter(({ routine }) => {
+        if (this.selectedFolderId !== 'all' && routine.folderId !== this.selectedFolderId) {
           return false;
         }
-        if (q && !r.name.toLowerCase().includes(q)) {
+        if (q && !routine.name.toLowerCase().includes(q)) {
           return false;
         }
         return true;
-      })
-      .map((routine) => ({
-        routine,
-        summary: calculateTimerSummary(routine),
-      }));
+      });
 
     const dir = this.sortDir === 'asc' ? 1 : -1;
     items.sort((a, b) => {
@@ -508,10 +645,47 @@ export class AppController {
       if (this.sortKey === 'difficulty') {
         return (a.summary.difficultyFactor - b.summary.difficultyFactor) * dir;
       }
+      if (this.sortKey === 'last_ran') {
+        // Most recent (desc): recently ridden first, never-ridden last.
+        // Least recent (asc): never-ridden first, then oldest-ridden, then most recent last.
+        if (a.lastRiddenAt === null && b.lastRiddenAt === null) {
+          return a.routine.name.localeCompare(b.routine.name);
+        }
+        if (a.lastRiddenAt === null) return this.sortDir === 'asc' ? -1 : 1;
+        if (b.lastRiddenAt === null) return this.sortDir === 'asc' ? 1 : -1;
+        if (a.lastRiddenAt !== b.lastRiddenAt) {
+          return (a.lastRiddenAt - b.lastRiddenAt) * dir;
+        }
+        return a.routine.name.localeCompare(b.routine.name);
+      }
+      if (this.sortKey === 'added') {
+        const aTime = a.routine.createdAt ?? a.originalIndex;
+        const bTime = b.routine.createdAt ?? b.originalIndex;
+        if (aTime !== bTime) {
+          return (aTime - bTime) * dir;
+        }
+        return (a.originalIndex - b.originalIndex) * dir;
+      }
       return a.routine.name.localeCompare(b.routine.name) * dir;
     });
 
     return items;
+  }
+
+  private getSortDirLabel(): string {
+    if (this.sortKey === 'last_ran') {
+      return this.sortDir === 'desc' ? '↓ Most Recent' : '↑ Least Recent';
+    }
+    if (this.sortKey === 'added') {
+      return this.sortDir === 'desc' ? '↓ Newest' : '↑ Oldest';
+    }
+    if (this.sortKey === 'duration') {
+      return this.sortDir === 'asc' ? '↑ Shortest' : '↓ Longest';
+    }
+    if (this.sortKey === 'difficulty') {
+      return this.sortDir === 'asc' ? '↑ Easiest' : '↓ Hardest';
+    }
+    return this.sortDir === 'asc' ? '↑ A–Z' : '↓ Z–A';
   }
 
   private renderLibrary(): void {
@@ -557,7 +731,7 @@ export class AppController {
             <button class="btn btn-primary" data-action="open-import">+ Import Routines</button>
           </div>`
         : `<div class="routine-grid">${items
-            .map(({ routine, summary }) => {
+            .map(({ routine, summary, lastRiddenAt, rideCount }) => {
               const folderName = folderMap.get(routine.folderId);
               const isExpanded = this.expandedRoutineIds.has(routine.id);
               const previewHtml = isExpanded ? this.renderStepsPreview(routine) : '';
@@ -566,6 +740,10 @@ export class AppController {
               const factorStr =
                 summary.activeDuration > 0
                   ? ` ${summary.difficultyFactor.toFixed(2)}×`
+                  : '';
+              const recencyChip =
+                lastRiddenAt !== null
+                  ? `<span class="stat-chip" title="Ridden ${rideCount} time${rideCount === 1 ? '' : 's'}">🕒 ${escapeHtml(formatRelativeDate(lastRiddenAt))}</span>`
                   : '';
 
               return `
@@ -578,6 +756,7 @@ export class AppController {
                     <span class="stat-chip" title="Total duration">⏱ ${formatDurationShort(summary.totalDuration)}</span>
                     <span class="stat-chip ${diffCls}" title="Workout difficulty">${diffLabel}${factorStr}</span>
                     <span class="stat-chip">${summary.stepCount} steps</span>
+                    ${recencyChip}
                   </div>
                   <div class="card-profile-wrap">
                     ${renderWorkoutProfileSvg(routine, { compact: true })}
@@ -609,6 +788,7 @@ export class AppController {
           </div>
           <div class="topbar-actions">
             <button class="btn btn-primary" data-action="open-generator">⚡ Generate</button>
+            <button class="btn" data-action="open-history">📅 History${this.history.length > 0 ? ` (${this.history.length})` : ''}</button>
             <button class="btn" data-action="open-import">+ Import</button>
             <button class="btn" data-action="open-export">⬇ Export</button>
             <button class="btn btn-cast ${this.castState.status === 'connected' ? 'connected' : ''}" data-action="cast-connect">
@@ -626,11 +806,13 @@ export class AppController {
             <input id="search-input" class="input" type="search" placeholder="Search routines..." value="${escapeHtml(this.searchQuery)}" />
             <select id="sort-select" class="select">
               <option value="name" ${this.sortKey === 'name' ? 'selected' : ''}>Sort: Name</option>
+              <option value="last_ran" ${this.sortKey === 'last_ran' ? 'selected' : ''}>Sort: Last Ran</option>
+              <option value="added" ${this.sortKey === 'added' ? 'selected' : ''}>Sort: Date Added</option>
               <option value="duration" ${this.sortKey === 'duration' ? 'selected' : ''}>Sort: Duration</option>
               <option value="difficulty" ${this.sortKey === 'difficulty' ? 'selected' : ''}>Sort: Difficulty</option>
             </select>
             <button class="btn btn-sm" data-action="toggle-sort-dir" title="Toggle sort direction">
-              ${this.sortDir === 'asc' ? '↑ Asc' : '↓ Desc'}
+              ${this.getSortDirLabel()}
             </button>
           </div>
         </div>
@@ -761,7 +943,14 @@ export class AppController {
 
     const sortSelect = this.root.querySelector<HTMLSelectElement>('#sort-select');
     sortSelect?.addEventListener('change', () => {
-      this.sortKey = sortSelect.value as SortKey;
+      const nextKey = sortSelect.value as SortKey;
+      this.sortKey = nextKey;
+      // Default to Most Recent / Newest first when switching to recency sorts
+      if (nextKey === 'last_ran' || nextKey === 'added') {
+        this.sortDir = 'desc';
+      } else {
+        this.sortDir = 'asc';
+      }
       this.renderLibrary();
     });
 
@@ -818,6 +1007,20 @@ export class AppController {
               void this.castRoutine(generated, true);
             },
             onSaveToLibrary: (generated) => this.saveGeneratedRoutine(generated),
+          });
+          break;
+        case 'open-history':
+          openHistoryModal(this.history, {
+            onDeleteEntry: (entryId) => {
+              this.history = deleteHistoryEntry(this.history, entryId);
+              this.renderLibrary();
+              return this.history;
+            },
+            onClearAll: () => {
+              this.history = clearHistory();
+              this.renderLibrary();
+              return this.history;
+            },
           });
           break;
         case 'open-import':

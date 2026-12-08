@@ -65,6 +65,8 @@ export interface TimerRoutine {
   more: TimerMore;
   folderId: number;
   source?: string;
+  /** Epoch ms when the routine was added to the library */
+  createdAt?: number;
 }
 
 export interface StepLabelInfo {
@@ -140,8 +142,27 @@ export interface FlattenedStep {
   beepCount: number;
 }
 
-export type SortKey = 'name' | 'duration' | 'difficulty';
+export type SortKey = 'name' | 'duration' | 'difficulty' | 'last_ran' | 'added';
 export type SortDir = 'asc' | 'desc';
+
+export interface HistoryEntry {
+  id: string;
+  routineId: string;
+  routineName: string;
+  startedAt: number;
+  finishedAt: number;
+  durationMs: number;
+  totalDurationMs: number;
+  completed: boolean;
+  difficultyFactor: number;
+  viaCast: boolean;
+}
+
+export interface ImportedTimerStamp {
+  legacyTimerId: number;
+  startedAt: number;
+  finishedAt: number;
+}
 
 export interface AppSettings {
   castAppId: string;
