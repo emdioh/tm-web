@@ -38,54 +38,6 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function renderBadgesHtml(step: FlattenedStep): string {
-  const badges: string[] = [];
-  const { metrics } = step;
-
-  if (metrics.isWarmUpOrCoolDown) {
-    badges.push(`<span class="metric-badge metric-warmup">Warm-up / Cool-down</span>`);
-  }
-
-  if (metrics.intensityPercent !== null) {
-    const pct = metrics.intensityPercent;
-    const cls =
-      pct < 65
-        ? 'metric-intensity-easy'
-        : pct < 82
-          ? 'metric-intensity-endurance'
-          : pct < 96
-            ? 'metric-intensity-tempo'
-            : pct < 110
-              ? 'metric-intensity-threshold'
-              : pct < 125
-                ? 'metric-intensity-vo2'
-                : 'metric-intensity-sprint';
-    badges.push(`<span class="metric-badge ${cls}">${pct}%</span>`);
-  }
-
-  if (metrics.cadenceRpm !== null) {
-    badges.push(
-      `<span class="metric-badge metric-cadence">${metrics.cadenceRpm} RPM</span>`,
-    );
-  }
-
-  if (metrics.isStanding === true) {
-    badges.push(`<span class="metric-badge metric-standing">STANDING</span>`);
-  } else if (metrics.isStanding === false) {
-    badges.push(`<span class="metric-badge metric-seated">Seated</span>`);
-  }
-
-  if (metrics.gearDelta !== 0) {
-    const sign = metrics.gearDelta > 0 ? '+' : '';
-    const unit = Math.abs(metrics.gearDelta) === 1 ? 'Gear' : 'Gears';
-    badges.push(
-      `<span class="metric-badge metric-gear">${sign}${metrics.gearDelta} ${unit}</span>`,
-    );
-  }
-
-  return badges.join('');
-}
-
 function renderLoopLineHtml(step: FlattenedStep): string {
   const segments: string[] = [];
 
@@ -146,7 +98,6 @@ export class RunnerView {
   private groupLineEl!: HTMLElement;
   private clockEl!: HTMLElement;
   private stepLabelEl!: HTMLElement;
-  private badgesEl!: HTMLElement;
   private statusPillEl!: HTMLElement;
   private stepProgressEl!: HTMLElement;
   private effortFutureEl!: HTMLElement;
@@ -217,7 +168,6 @@ export class RunnerView {
     this.clockEl.textContent = '--:--';
     this.clockEl.className = 'runner-clock';
     this.stepLabelEl.textContent = title;
-    this.badgesEl.innerHTML = '';
     this.statusPillEl.textContent = subtitle;
     this.statusPillEl.style.display = subtitle ? 'inline-block' : 'none';
     this.stepProgressEl.style.width = '0%';
@@ -246,8 +196,7 @@ export class RunnerView {
       this.groupLineEl.textContent = 'Workout Complete';
       this.clockEl.textContent = '00:00';
       this.clockEl.className = 'runner-clock';
-      this.stepLabelEl.textContent = 'Great job!';
-      this.badgesEl.innerHTML = `<span class="metric-badge metric-intensity-easy">Total ${formatDurationMs(snapshot.totalDurationMs)}</span>`;
+      this.stepLabelEl.textContent = `Great job! (${formatDurationMs(snapshot.totalDurationMs)})`;
       this.statusPillEl.textContent = 'Finished';
       this.statusPillEl.style.display = 'inline-block';
       this.stepProgressEl.style.width = '100%';
@@ -276,7 +225,6 @@ export class RunnerView {
       }`;
 
       this.stepLabelEl.textContent = step.label;
-      this.badgesEl.innerHTML = renderBadgesHtml(step);
 
       if (snapshot.status === 'paused') {
         this.statusPillEl.textContent = 'Paused';
@@ -514,7 +462,6 @@ export class RunnerView {
           <div class="runner-group-line"></div>
           <div class="runner-clock">00:00</div>
           <div class="runner-step-label"></div>
-          <div class="runner-badges"></div>
           <div class="runner-status-pill" style="display:none"></div>
         </div>
       </div>
@@ -565,7 +512,6 @@ export class RunnerView {
     this.groupLineEl = this.rootEl.querySelector('.runner-group-line')!;
     this.clockEl = this.rootEl.querySelector('.runner-clock')!;
     this.stepLabelEl = this.rootEl.querySelector('.runner-step-label')!;
-    this.badgesEl = this.rootEl.querySelector('.runner-badges')!;
     this.statusPillEl = this.rootEl.querySelector('.runner-status-pill')!;
     this.stepProgressEl = this.rootEl.querySelector('.progress-fill-step')!;
     this.effortFutureEl = this.rootEl.querySelector('.effort-future')!;
