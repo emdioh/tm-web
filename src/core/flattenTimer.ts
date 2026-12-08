@@ -94,7 +94,7 @@ export function flattenTimer(timer: TimerRoutine): FlattenedStep[] {
     // - Short notifiers / start / end cues -> 20%
     // - Explicit % or gear ramp -> use exact resolved intensity
     // - Unlabeled Recovery / Rest / Easy -> 20% (lowest bar)
-    // - Unlabeled Warm-up / Cool-down -> 30%
+    // - Unlabeled Warm-up -> 50%; Cool-down -> 30%
     let visualIntensity = effectiveIntensity;
     if (
       (step.type === 'NOTIFIER' && length < SHORT_NOTIFIER_MS) ||
@@ -106,7 +106,9 @@ export function flattenTimer(timer: TimerRoutine): FlattenedStep[] {
       if (isRecovery) {
         visualIntensity = 20;
       } else if (isWarmUpOrCoolDown) {
-        visualIntensity = 30;
+        const isCoolDown = /cool\s*-?\s*down|cooldown/i.test(step.label) ||
+          frames.some((f) => /cool\s*-?\s*down|cooldown/i.test(f.name));
+        visualIntensity = isCoolDown ? 30 : 50;
       }
     }
 

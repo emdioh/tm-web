@@ -74,7 +74,7 @@ steps:
   - 2m Rest
 `);
     const flat = flattenTimer(routines[0]);
-    expect(flat[0].metrics.visualIntensity).toBe(30); // Warm up
+    expect(flat[0].metrics.visualIntensity).toBe(50); // Warm up -> 50%
     expect(flat[1].metrics.visualIntensity).toBe(100);
     expect(flat[2].metrics.visualIntensity).toBe(20); // Unlabeled Recovery -> 20%
     expect(flat[3].metrics.visualIntensity).toBe(120);

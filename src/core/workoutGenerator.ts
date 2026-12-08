@@ -259,9 +259,8 @@ function buildWarmup(warmupMinutes: number, countdown: number): StepNode[] {
   if (warmupMinutes <= 3) {
     return [makeStep('Warm-up 50% @85RPM Seated', totalSec, { countdown })];
   }
-  const part1 = Math.round(totalSec * 0.5);
-  const part2 = Math.round(totalSec * 0.35);
-  const part3 = totalSec - part1 - part2;
+  const part1 = Math.round(totalSec * 0.6);
+  const part2 = totalSec - part1;
   return [
     {
       kind: 'group',
@@ -269,8 +268,7 @@ function buildWarmup(warmupMinutes: number, countdown: number): StepNode[] {
       loop: 1,
       steps: [
         makeStep('Warm-up Easy Spin 50% @85RPM Seated', part1, { countdown }),
-        makeStep('Warm-up Build 70% @90RPM Seated', part2, { countdown }),
-        makeStep('Warm-up Openers 90% @95RPM Seated', part3, { countdown }),
+        makeStep('Warm-up Cadence Spin 50% @90RPM Seated', part2, { countdown }),
       ],
     },
   ];
