@@ -92,10 +92,13 @@ export interface TimerSummary {
 export interface ResolvedStepMetrics {
   intensityPercent: number | null;
   effectiveIntensity: number;
+  /** Intensity used for visual effort profile graphs (maps unlabeled recovery/rest to 20%) */
+  visualIntensity: number;
   cadenceRpm: number | null;
   isStanding: boolean | null;
   gearDelta: number;
   isWarmUpOrCoolDown: boolean;
+  isRecovery: boolean;
 }
 
 export interface ActiveLoopFrame {

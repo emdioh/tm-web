@@ -11,8 +11,14 @@ const GEAR_ADD_RE = /add\s+(?:one|1)\s+gear/i;
 const GEAR_PLUS_RE = /\+\s*(\d+)\s*gear/i;
 const GEAR_DROP_RE = /drop\s+(\d+)\s+gears?/i;
 const WARM_UP_OR_COOL_DOWN_RE = /warm\s*-?\s*up|warmup|cool\s*-?\s*down|cooldown/i;
+const RECOVERY_LABEL_RE =
+  /\b(?:recovery|recover|rest|easy|float|spin\s*out|break|stretch|get\s*ready)\b/i;
 
 export const SPRINT_RPM = 110.0;
+
+export function isRecoveryLabel(label: string): boolean {
+  return RECOVERY_LABEL_RE.test(label);
+}
 
 export function parseIntensity(label: string): number | null {
   const range = INTENSITY_RANGE_RE.exec(label);

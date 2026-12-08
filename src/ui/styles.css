@@ -655,22 +655,34 @@ button {
   border: 2px solid #22c55e;
 }
 
-.metric-intensity-mod {
+.metric-intensity-endurance {
   background: rgba(56, 189, 248, 0.22);
   color: #7dd3fc;
   border: 2px solid #38bdf8;
 }
 
-.metric-intensity-hard {
-  background: rgba(245, 158, 11, 0.22);
-  color: #fde68a;
-  border: 2px solid #f59e0b;
+.metric-intensity-tempo {
+  background: rgba(234, 179, 8, 0.22);
+  color: #fef08a;
+  border: 2px solid #eab308;
 }
 
-.metric-intensity-max {
+.metric-intensity-threshold {
+  background: rgba(249, 115, 22, 0.24);
+  color: #fed7aa;
+  border: 2px solid #f97316;
+}
+
+.metric-intensity-vo2 {
   background: rgba(239, 68, 68, 0.26);
   color: #fecaca;
   border: 2px solid #ef4444;
+}
+
+.metric-intensity-sprint {
+  background: rgba(217, 70, 239, 0.24);
+  color: #f5d0fe;
+  border: 2px solid #d946ef;
 }
 
 .metric-cadence {

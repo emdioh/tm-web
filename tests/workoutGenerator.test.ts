@@ -9,6 +9,8 @@ import {
   WORKOUT_STYLES,
 } from '../src/core/workoutGenerator';
 import {
+  effortZoneColor,
+  normalizedEffortHeight,
   renderStepListProfileSvg,
   renderWorkoutProfileSvg,
 } from '../src/ui/profileChart';
@@ -56,8 +58,35 @@ describe('generateWorkoutRoutine', () => {
         ],
         { compact: true, monochrome: true },
       );
-      expect(mono).toContain('#6b7280');
-      expect(mono).toContain('#9ca3af');
+      expect(mono).toContain('#748396');
+      expect(mono).toContain('#cbd5e1');
+    }
+  });
+
+  it('gives unlabeled recovery 20% visual intensity and distinct height+color for every effort tier', () => {
+    const { routines } = parseRoutinesText(`
+name: Android Imported Style
+steps:
+  - 5m Warm up
+  - 4m 100% @85RPM Seated
+  - 2m Recovery - 65-70 RPM
+  - 2m 120% Standing
+  - 2m Rest
+`);
+    const flat = flattenTimer(routines[0]);
+    expect(flat[0].metrics.visualIntensity).toBe(30); // Warm up
+    expect(flat[1].metrics.visualIntensity).toBe(100);
+    expect(flat[2].metrics.visualIntensity).toBe(20); // Unlabeled Recovery -> 20%
+    expect(flat[3].metrics.visualIntensity).toBe(120);
+    expect(flat[4].metrics.visualIntensity).toBe(20); // Unlabeled Rest -> 20%
+
+    const tiers = [20, 50, 70, 90, 100, 120, 130];
+    const colors = tiers.map((pct) => effortZoneColor(pct));
+    expect(new Set(colors).size).toBe(tiers.length);
+
+    const heights = tiers.map((pct) => normalizedEffortHeight(pct, 130));
+    for (let i = 1; i < heights.length; i++) {
+      expect(heights[i]).toBeGreaterThan(heights[i - 1] + 0.08);
     }
   });
 

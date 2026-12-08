@@ -1,8 +1,9 @@
-import { parseStepLabel } from './stepLabelParser';
+import { isRecoveryLabel, parseStepLabel } from './stepLabelParser';
 import {
   DEFAULT_INTENSITY,
   GEAR_INTENSITY_STEP,
   MIN_INTENSITY,
+  SHORT_NOTIFIER_MS,
   shouldSkipStep,
 } from './summaryCalculator';
 import type {
@@ -76,6 +77,7 @@ export function flattenTimer(timer: TimerRoutine): FlattenedStep[] {
     }
 
     const isWarmUpOrCoolDown = info.isWarmUpOrCoolDown || inheritedWarmup;
+    const isRecovery = isRecoveryLabel(step.label);
     let effectiveIntensity = DEFAULT_INTENSITY;
     if (info.intensityPercent !== null) {
       runningIntensity = info.intensityPercent;
@@ -86,6 +88,26 @@ export function flattenTimer(timer: TimerRoutine): FlattenedStep[] {
         runningIntensity + info.gearDelta * GEAR_INTENSITY_STEP,
       );
       effectiveIntensity = runningIntensity;
+    }
+
+    // Visual effort for profile charts:
+    // - Short notifiers / start / end cues -> 20%
+    // - Explicit % or gear ramp -> use exact resolved intensity
+    // - Unlabeled Recovery / Rest / Easy -> 20% (lowest bar)
+    // - Unlabeled Warm-up / Cool-down -> 30%
+    let visualIntensity = effectiveIntensity;
+    if (
+      (step.type === 'NOTIFIER' && length < SHORT_NOTIFIER_MS) ||
+      step.type === 'START' ||
+      step.type === 'END'
+    ) {
+      visualIntensity = info.intensityPercent ?? 20;
+    } else if (info.intensityPercent === null && info.gearDelta === 0) {
+      if (isRecovery) {
+        visualIntensity = 20;
+      } else if (isWarmUpOrCoolDown) {
+        visualIntensity = 30;
+      }
     }
 
     const beep = parseBeepConfig(step.behaviour);
@@ -114,10 +136,12 @@ export function flattenTimer(timer: TimerRoutine): FlattenedStep[] {
       metrics: {
         intensityPercent: info.intensityPercent,
         effectiveIntensity,
+        visualIntensity,
         cadenceRpm: info.cadenceRpm ?? inheritedCadence,
         isStanding: info.isStanding ?? inheritedStanding,
         gearDelta: info.gearDelta,
         isWarmUpOrCoolDown,
+        isRecovery,
       },
       halt: step.behaviour.some((b) => b.type === 'HALT'),
       halfCue: step.behaviour.some((b) => b.type === 'HALF'),

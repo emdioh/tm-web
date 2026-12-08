@@ -253,12 +253,14 @@ export function openGeneratorModal(
         ${renderWorkoutProfileSvg(currentRoutine, { compact: false })}
       </div>
       <div class="profile-legend">
-        <span><i style="background:#64748b"></i>Warm/Cool</span>
-        <span><i style="background:#22c55e"></i>Easy</span>
-        <span><i style="background:#38bdf8"></i>Tempo</span>
-        <span><i style="background:#f59e0b"></i>Threshold</span>
-        <span><i style="background:#ef4444"></i>VO2+</span>
-        <span><i style="background:#fef08a"></i>Standing cap</span>
+        <span><i style="background:#475569"></i>Recovery</span>
+        <span><i style="background:#22c55e"></i>50%</span>
+        <span><i style="background:#38bdf8"></i>70%</span>
+        <span><i style="background:#eab308"></i>90%</span>
+        <span><i style="background:#f97316"></i>100%</span>
+        <span><i style="background:#ef4444"></i>120%</span>
+        <span><i style="background:#d946ef"></i>130%</span>
+        <span><i style="background:#fef08a"></i>Standing</span>
       </div>
       <details>
         <summary style="cursor:pointer;font-size:13px;color:var(--text-muted);font-weight:600;">

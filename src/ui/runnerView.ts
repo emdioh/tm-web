@@ -49,13 +49,17 @@ function renderBadgesHtml(step: FlattenedStep): string {
   if (metrics.intensityPercent !== null) {
     const pct = metrics.intensityPercent;
     const cls =
-      pct < 85
+      pct < 65
         ? 'metric-intensity-easy'
-        : pct < 100
-          ? 'metric-intensity-mod'
-          : pct <= 110
-            ? 'metric-intensity-hard'
-            : 'metric-intensity-max';
+        : pct < 82
+          ? 'metric-intensity-endurance'
+          : pct < 96
+            ? 'metric-intensity-tempo'
+            : pct < 110
+              ? 'metric-intensity-threshold'
+              : pct < 125
+                ? 'metric-intensity-vo2'
+                : 'metric-intensity-sprint';
     badges.push(`<span class="metric-badge ${cls}">${pct}%</span>`);
   }
 
