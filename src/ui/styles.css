@@ -492,13 +492,18 @@ button {
 
 .runner-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
 }
 
 .runner-routine-name {
+  flex: 1 1 120px;
+  min-width: 0;
   font-size: clamp(15px, min(2.6vw, 4vh), 34px);
   font-weight: 700;
   color: var(--text-muted);
@@ -508,13 +513,37 @@ button {
   text-overflow: ellipsis;
 }
 
-.runner-header-right {
+.runner-header-pills {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
+  min-width: 0;
+}
+
+.runner-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   flex-shrink: 0;
+}
+
+@media (max-width: 680px), (orientation: portrait) {
+  .runner-routine-name {
+    order: 1;
+  }
+
+  .runner-header-actions {
+    order: 2;
+  }
+
+  .runner-header-pills {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: flex-start;
+    gap: 6px;
+  }
 }
 
 .runner-cast-pill {
@@ -960,7 +989,7 @@ button {
     gap: 6px;
   }
 
-  .runner-header-right {
+  .runner-header-pills {
     flex-wrap: nowrap;
     gap: 6px;
   }

@@ -436,7 +436,7 @@ export class RunnerView {
     this.rootEl.innerHTML = `
       <div class="runner-header">
         <h2 class="runner-routine-name"></h2>
-        <div class="runner-header-right">
+        <div class="runner-header-pills">
           ${
             this.options.castDeviceName
               ? `<div class="runner-cast-pill">📺 ${escapeHtml(this.options.castDeviceName)}</div>`
@@ -444,13 +444,15 @@ export class RunnerView {
           }
           <div class="runner-total-pill"></div>
           <div class="runner-finish-pill" style="display:none"></div>
-          ${
-            this.options.tvDisplayOnly
-              ? ''
-              : `<button class="btn btn-sm runner-chrome" data-action="fullscreen" title="Fullscreen (F)">⛶ Fullscreen</button>
-                 <button class="btn btn-sm runner-chrome" data-action="exit" title="Back to library (Esc)">${this.options.castDeviceName ? '← Library' : '✕ Close'}</button>`
-          }
         </div>
+        ${
+          this.options.tvDisplayOnly
+            ? ''
+            : `<div class="runner-header-actions runner-chrome">
+                <button class="btn btn-sm" data-action="fullscreen" title="Fullscreen (F)">⛶</button>
+                <button class="btn btn-sm" data-action="exit" title="Back to library (Esc)">${this.options.castDeviceName ? '← Library' : '✕ Close'}</button>
+              </div>`
+        }
       </div>
 
       <div class="runner-body">
@@ -620,7 +622,7 @@ export class RunnerView {
     this.fullscreenHandler = () => {
       const isFs = Boolean(document.fullscreenElement);
       if (this.fullscreenBtnEl) {
-        this.fullscreenBtnEl.textContent = isFs ? '✕ Exit FS' : '⛶ Fullscreen';
+        this.fullscreenBtnEl.textContent = isFs ? '✕ FS' : '⛶';
       }
     };
     document.addEventListener('fullscreenchange', this.fullscreenHandler);
